@@ -109,6 +109,10 @@ export function mergeVendorProfile(fromApi: any, fromStorage: any = {}) {
     merged.coverUrl = banner;
     merged.banner_url = banner;
   }
+  if (fromApi?.bank_account_name !== undefined) merged.bank_account_name = fromApi.bank_account_name;
+  if (fromApi?.bank_account_number_masked !== undefined) merged.bank_account_number_masked = fromApi.bank_account_number_masked;
+  if (fromApi?.bank_ifsc_code !== undefined) merged.bank_ifsc_code = fromApi.bank_ifsc_code;
+  if (fromApi?.commission_rate !== undefined) merged.commission_rate = fromApi.commission_rate;
   return merged;
 }
 

@@ -3,7 +3,7 @@
 import { supabase } from '../../lib/supabase';
 
 import React from 'react';
-import { User, HelpCircle, History, LogOut, ChevronRight, Settings, Boxes } from 'lucide-react';
+import { User, HelpCircle, History, LogOut, ChevronRight, Settings, Boxes, Users } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 
@@ -44,6 +44,14 @@ export default function MoreOptionsPage() {
       icon: <History size={20} color="#f59e0b" />, // Gold
       iconBg: '#fef3c7',
       href: '/earnings/history'
+    },
+    {
+      id: 'members',
+      title: 'Team & Members',
+      desc: 'Invite managers and staff by email',
+      icon: <Users size={20} color="#5C1217" />,
+      iconBg: '#fee2e2',
+      href: '/members'
     },
     {
       id: 3,

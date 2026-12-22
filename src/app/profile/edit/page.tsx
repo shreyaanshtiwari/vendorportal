@@ -3,7 +3,7 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { User, Phone, Mail, MapPin, Briefcase, Clock, Loader2, Store, Camera } from 'lucide-react';
+import { User, Phone, Mail, MapPin, Briefcase, Clock, Loader2, Store, Camera, ShieldCheck, Landmark } from 'lucide-react';
 import { fetchApi } from '../../../lib/api';
 import { uploadVendorImage } from '../../../lib/upload';
 import {
@@ -49,6 +49,11 @@ export default function EditProfilePage() {
     email: '',
     address: '',
     panGst: '',
+    fssaiLicenseNumber: '',
+    bankAccountName: '',
+    bankAccountNumber: '',
+    bankAccountMasked: '',
+    bankIfscCode: '',
     operatingHours: '09:00 AM - 09:00 PM (Mon - Sat)',
     avatarUrl: '',
   });
@@ -65,6 +70,11 @@ export default function EditProfilePage() {
           email: merged?.email || '',
           address: merged?.address || '',
           panGst: merged?.panGst || '',
+          fssaiLicenseNumber: merged?.fssai_license_number || merged?.fssaiLicenseNumber || '',
+          bankAccountName: merged?.bank_account_name || '',
+          bankAccountNumber: '',
+          bankAccountMasked: merged?.bank_account_number_masked || '',
+          bankIfscCode: merged?.bank_ifsc_code || '',
           operatingHours: merged?.operatingHours || '09:00 AM - 09:00 PM (Mon - Sat)',
           avatarUrl: merged?.avatarUrl || merged?.logo_url || merged?.logoUrl || '/images/store_logo.png',
         });
@@ -124,12 +134,19 @@ export default function EditProfilePage() {
       email: form.email.trim(),
       address: form.address.trim(),
       panGst: form.panGst.trim(),
+      fssai_license_number: form.fssaiLicenseNumber.trim(),
+      bank_account_name: form.bankAccountName.trim() || undefined,
+      bank_ifsc_code: form.bankIfscCode.trim() ? form.bankIfscCode.trim().toUpperCase() : undefined,
+      ...(form.bankAccountNumber.trim() ? { bank_account_number: form.bankAccountNumber.trim() } : {}),
       operatingHours: form.operatingHours.trim(),
       logo_url: form.avatarUrl,
       avatarUrl: form.avatarUrl,
       logoUrl: form.avatarUrl,
       avatar_url: form.avatarUrl,
     };
+
+    // Never persist raw bank account number into localStorage
+    const { bank_account_number: _omitRawBank, ...safeLocalPatch } = payload as any;
 
     try {
       try {
@@ -143,10 +160,10 @@ export default function EditProfilePage() {
           body: JSON.stringify(payload),
         });
       }
-      persistVendorProfilePatch(payload);
+      persistVendorProfilePatch(safeLocalPatch);
       router.push('/profile');
     } catch (err: any) {
-      persistVendorProfilePatch(payload);
+      persistVendorProfilePatch(safeLocalPatch);
       setError(err.message || 'Could not update on server. Changes are saved on this device.');
       setTimeout(() => router.push('/profile'), 1200);
     } finally {
@@ -250,6 +267,30 @@ export default function EditProfilePage() {
         <Field label="GSTIN" icon={<Briefcase size={18} color="var(--royal-text-gray)" />}>
           <input value={form.panGst} onChange={set('panGst')} style={inputStyle} />
         </Field>
+
+        <Field label="FSSAI License Number" icon={<ShieldCheck size={18} color="var(--royal-text-gray)" />}>
+          <input value={form.fssaiLicenseNumber} onChange={set('fssaiLicenseNumber')} placeholder="14-digit FSSAI License" style={inputStyle} />
+        </Field>
+
+        <div style={{ padding: '16px', background: '#fdf8f3', borderRadius: '12px', border: '1px solid var(--royal-border)', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 700, fontSize: '14px', color: 'var(--royal-text-dark)' }}>
+            <Landmark size={16} color="var(--royal-maroon)" /> Payout Bank Details
+          </div>
+          <Field label="Account Holder Name" icon={<User size={18} color="var(--royal-text-gray)" />}>
+            <input value={form.bankAccountName} onChange={set('bankAccountName')} placeholder="Registered beneficiary name" style={inputStyle} />
+          </Field>
+          <Field label={`Account Number ${form.bankAccountMasked ? `(Saved: ${form.bankAccountMasked})` : ''}`} icon={<Landmark size={18} color="var(--royal-text-gray)" />}>
+            <input
+              value={form.bankAccountNumber}
+              onChange={set('bankAccountNumber')}
+              placeholder={form.bankAccountMasked ? 'Leave blank to keep existing account' : 'Enter bank account number'}
+              style={inputStyle}
+            />
+          </Field>
+          <Field label="IFSC Code" icon={<Briefcase size={18} color="var(--royal-text-gray)" />}>
+            <input value={form.bankIfscCode} onChange={set('bankIfscCode')} placeholder="e.g. SBIN0001234" style={{ ...inputStyle, textTransform: 'uppercase' }} />
+          </Field>
+        </div>
 
         <Field label="Operating Hours" icon={<Clock size={18} color="var(--royal-text-gray)" />}>
           <input value={form.operatingHours} onChange={set('operatingHours')} style={inputStyle} />

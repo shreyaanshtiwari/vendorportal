@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
-import { Pencil, User, Phone, Mail, MapPin, Briefcase, ShieldCheck, Clock, Camera, Loader2, CheckCircle2, AlertCircle } from 'lucide-react';
+import { Pencil, User, Phone, Mail, MapPin, Briefcase, ShieldCheck, Clock, Camera, Loader2, CheckCircle2, AlertCircle, Landmark } from 'lucide-react';
 import { fetchApi } from '../../lib/api';
 import '../../styles/dashboard.css';
 
@@ -434,6 +434,9 @@ export default function ProfilePage() {
                 <label style={{ fontSize: '13px', fontWeight: 600, color: 'var(--royal-text-gray)' }}>FSSAI License</label>
                 <div style={{ display: 'flex', alignItems: 'center', background: 'rgba(0,0,0,0.02)', padding: '14px 16px', borderRadius: '12px', border: '1px solid var(--royal-border)' }}>
                   <ShieldCheck size={18} color="var(--royal-text-gray)" style={{ marginRight: '8px' }} />
+                  <span style={{ flex: 1, fontSize: '15px', color: 'var(--royal-text-dark)', fontWeight: 500 }}>
+                    {profile?.fssai_license_number || profile?.fssaiLicenseNumber || 'Not Provided'}
+                  </span>
                 </div>
               </div>
             </div>
@@ -443,6 +446,29 @@ export default function ProfilePage() {
               <div style={{ display: 'flex', alignItems: 'center', background: 'rgba(0,0,0,0.02)', padding: '14px 16px', borderRadius: '12px', border: '1px solid var(--royal-border)' }}>
                 <Clock size={18} color="var(--royal-text-gray)" style={{ marginRight: '12px' }} />
                 <span style={{ flex: 1, fontSize: '15px', color: 'var(--royal-text-dark)', fontWeight: 500 }}>{profile?.operatingHours || '09:00 AM - 09:00 PM (Mon - Sat)'}</span>
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              <label style={{ fontSize: '13px', fontWeight: 600, color: 'var(--royal-text-gray)' }}>Payout Bank Account</label>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px', background: 'rgba(0,0,0,0.02)', padding: '14px 16px', borderRadius: '12px', border: '1px solid var(--royal-border)' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                  <Landmark size={18} color="var(--royal-maroon)" />
+                  <div>
+                    <div style={{ fontSize: '15px', color: 'var(--royal-text-dark)', fontWeight: 600 }}>
+                      {profile?.bank_account_number_masked
+                        ? `${profile?.bank_account_name || profile?.business_name || 'Beneficiary'} • ${profile.bank_account_number_masked}`
+                        : 'No payout bank account saved yet'}
+                    </div>
+                    <div style={{ fontSize: '12.5px', color: 'var(--royal-text-gray)' }}>
+                      {profile?.bank_ifsc_code ? `IFSC: ${profile.bank_ifsc_code}` : 'Add IFSC & Account Number in Edit Profile to enable withdrawals'}
+                      {typeof profile?.commission_rate === 'number' ? ` • Platform Commission: ${profile.commission_rate}%` : ''}
+                    </div>
+                  </div>
+                </div>
+                <Link href="/profile/edit" style={{ fontSize: '13px', fontWeight: 600, color: 'var(--royal-maroon)', textDecoration: 'underline' }}>
+                  {profile?.bank_account_number_masked ? 'Update Bank Details' : 'Link Bank Account'}
+                </Link>
               </div>
             </div>
 

@@ -8,37 +8,51 @@ import { fetchApi } from '../../lib/api';
 import { Skeleton } from '../ui/Skeleton';
 
 const BusinessOverview = () => {
+  const [range, setRange] = useState<'this_month' | 'last_month' | 'this_year'>('this_month');
   const [data, setData] = useState<any[]>([]);
   const [stats, setStats] = useState<any>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState('');
 
   useEffect(() => {
+    let active = true;
     const loadData = async () => {
+      setIsLoading(true);
+      setError('');
       try {
         const [chartData, statsData] = await Promise.all([
-          fetchApi('/vendor/analytics/chart'),
-          fetchApi('/vendor/analytics/stats')
+          fetchApi(`/vendor/analytics/chart?range=${range}`),
+          fetchApi(`/vendor/analytics/stats?range=${range}`)
         ]);
+        if (!active) return;
         setData(chartData || []);
         setStats(statsData || { totalSales: 0 });
       } catch (err: any) {
-        setError(err.message || 'Failed to load business overview.');
+        if (active) setError(err.message || 'Failed to load business overview.');
       } finally {
-        setIsLoading(false);
+        if (active) setIsLoading(false);
       }
     };
     loadData();
-  }, []);
+    return () => { active = false; };
+  }, [range]);
+
+  const growthLabel = typeof stats?.growthPct === 'number'
+    ? `${stats.growthPct >= 0 ? '+' : ''}${stats.growthPct}% vs prior period`
+    : `${stats?.totalOrders || 0} orders in selected period`;
 
   return (
     <div className="royal-card business-overview-section">
       <div className="chart-header">
         <h3>Business Overview</h3>
-        <select className="time-filter">
-          <option>This Month</option>
-          <option>Last Month</option>
-          <option>This Year</option>
+        <select
+          className="time-filter"
+          value={range}
+          onChange={(e) => setRange(e.target.value as 'this_month' | 'last_month' | 'this_year')}
+        >
+          <option value="this_month">This Month</option>
+          <option value="last_month">Last Month</option>
+          <option value="this_year">This Year</option>
         </select>
       </div>
 
@@ -60,9 +74,9 @@ const BusinessOverview = () => {
         <>
           <div className="chart-stats">
             <p style={{color: '#2A1713', fontSize: '14px', fontWeight: '500', marginBottom: '4px'}}>Total Sales</p>
-            <h2>₹{stats?.totalSales?.toLocaleString() || 0}</h2>
+            <h2>₹{stats?.totalSales?.toLocaleString('en-IN') || 0}</h2>
             <p className="stat-trend trend-up">
-              <ArrowUp size={14} /> --% vs last month
+              <ArrowUp size={14} /> {growthLabel}
             </p>
           </div>
           <div style={{ height: '240px', marginTop: '20px', position: 'relative', width: '100%' }}>

@@ -24,7 +24,8 @@ import {
   Plus,
   User,
   Search,
-  Boxes
+  Boxes,
+  Users
 } from 'lucide-react';
 import '../../styles/layout.css';
 
@@ -245,7 +246,7 @@ const VendorLayout: React.FC<VendorLayoutProps> = ({ children }) => {
             </Link>
           ) : (
             <div style={{ display: 'flex', gap: '16px', alignItems: 'center' }}>
-              <Link href="#" style={{ textDecoration: 'none', display: 'flex', alignItems: 'center' }}>
+              <Link href="/products" style={{ textDecoration: 'none', display: 'flex', alignItems: 'center' }} title="Browse Products">
                 <Search color="white" size={24} />
               </Link>
               <Link href="/profile" style={{ textDecoration: 'none', display: 'flex', alignItems: 'center' }}>
@@ -318,6 +319,10 @@ const VendorLayout: React.FC<VendorLayoutProps> = ({ children }) => {
           <Link href="/reviews" className={`nav-item ${pathname === '/reviews' ? 'active' : ''}`}>
             <Star size={20} />
             Reviews
+          </Link>
+          <Link href="/members" className={`nav-item ${pathname === '/members' ? 'active' : ''}`}>
+            <Users size={20} />
+            Team &amp; Members
           </Link>
           <Link href="/profile" className={`nav-item ${pathname?.startsWith('/profile') ? 'active' : ''}`}>
             <Store size={20} />

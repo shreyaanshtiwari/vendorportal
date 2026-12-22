@@ -11,7 +11,7 @@ const COLORS = ['#8B1D41', '#b83b5e', '#f0a500', '#f6d365'];
 import { Skeleton } from '../../components/ui/Skeleton';
 
 export default function AnalyticsPage() {
-  const [timeRange, setTimeRange] = useState('This Month');
+  const [timeRange, setTimeRange] = useState<'7D' | '30D' | '90D' | '1Y'>('30D');
   const [salesData, setSalesData] = useState<any[]>([]);
   const [productData, setProductData] = useState<any[]>([]);
   const [trafficData, setTrafficData] = useState<any[]>([]);
@@ -20,28 +20,32 @@ export default function AnalyticsPage() {
   const [error, setError] = useState('');
 
   useEffect(() => {
+    let active = true;
     const loadData = async () => {
+      setIsLoading(true);
+      setError('');
       try {
         const [analyticsRes, statsRes] = await Promise.all([
-          fetchApi('/vendor/analytics/advanced'),
-          fetchApi('/vendor/stats'),
+          fetchApi(`/vendor/analytics/advanced?range=${timeRange}`),
+          fetchApi(`/vendor/analytics/stats?range=${timeRange}`),
         ]);
+        if (!active) return;
         const sales = analyticsRes?.salesData || [];
         const products = analyticsRes?.topProducts || [];
-        const hasActivity = (statsRes?.totalOrders || 0) > 0 || (statsRes?.totalSales || 0) > 0;
-        
+
         setSalesData(sales);
         setProductData(products);
-        setTrafficData(hasActivity ? (analyticsRes?.trafficSources || []) : []);
-        setStats(statsRes);
+        setTrafficData(Array.isArray(analyticsRes?.trafficSources) ? analyticsRes.trafficSources : []);
+        setStats(statsRes || {});
       } catch (err: any) {
-        setError(err.message || 'Failed to load analytics');
+        if (active) setError(err.message || 'Failed to load analytics');
       } finally {
-        setIsLoading(false);
+        if (active) setIsLoading(false);
       }
     };
     loadData();
-  }, []);
+    return () => { active = false; };
+  }, [timeRange]);
 
   if (isLoading) {
     return (
@@ -104,7 +108,7 @@ export default function AnalyticsPage() {
         </div>
         <select 
           value={timeRange} 
-          onChange={(e) => setTimeRange(e.target.value)}
+          onChange={(e) => setTimeRange(e.target.value as '7D' | '30D' | '90D' | '1Y')}
           style={{ 
             padding: '10px 16px', 
             borderRadius: '12px', 
@@ -118,10 +122,10 @@ export default function AnalyticsPage() {
             cursor: 'pointer'
           }}
         >
-          <option>This Week</option>
-          <option>This Month</option>
-          <option>Last 3 Months</option>
-          <option>This Year</option>
+          <option value="7D">Last 7 Days</option>
+          <option value="30D">Last 30 Days</option>
+          <option value="90D">Last 90 Days</option>
+          <option value="1Y">This Year</option>
         </select>
       </div>
 
@@ -138,7 +142,7 @@ export default function AnalyticsPage() {
           </div>
           <div>
             <p style={{ margin: 0, fontSize: '13px', color: 'var(--royal-text-gray)' }}>Total Revenue</p>
-            <h3 style={{ margin: '4px 0 0', fontSize: '24px', fontWeight: 700, color: 'var(--royal-text-dark)' }}>₹{totalSales.toLocaleString()}</h3>
+            <h3 style={{ margin: '4px 0 0', fontSize: '24px', fontWeight: 700, color: 'var(--royal-text-dark)' }}>₹{totalSales.toLocaleString('en-IN')}</h3>
           </div>
         </div>
 
@@ -148,7 +152,7 @@ export default function AnalyticsPage() {
               <ShoppingBag size={22} color="#6366f1" />
             </div>
             <span style={{ fontSize: '12px', fontWeight: 600, color: hasOrders ? '#16a34a' : 'var(--royal-text-gray)', display: 'flex', alignItems: 'center', gap: '2px' }}>
-              {hasOrders ? <><ArrowUp size={14} /> Active</> : '--'}
+              {stats?.deliveredOrders ?? 0} delivered
             </span>
           </div>
           <div>
@@ -163,13 +167,13 @@ export default function AnalyticsPage() {
               <TrendingUp size={22} color="#22c55e" />
             </div>
             <span style={{ fontSize: '12px', fontWeight: 600, color: 'var(--royal-text-gray)', display: 'flex', alignItems: 'center', gap: '2px' }}>
-              --
+              {hasOrders ? `${stats?.deliveredOrders ?? 0}/${totalOrders}` : '--'}
             </span>
           </div>
           <div>
-            <p style={{ margin: 0, fontSize: '13px', color: 'var(--royal-text-gray)' }}>Conversion Rate</p>
+            <p style={{ margin: 0, fontSize: '13px', color: 'var(--royal-text-gray)' }}>Fulfillment Rate</p>
             <h3 style={{ margin: '4px 0 0', fontSize: '24px', fontWeight: 700, color: 'var(--royal-text-dark)' }}>
-              {hasOrders ? '100%' : '0%'}
+              {hasOrders ? `${stats?.fulfillmentRate ?? 0}%` : '0%'}
             </h3>
           </div>
         </div>
@@ -180,13 +184,13 @@ export default function AnalyticsPage() {
               <Users size={22} color="#ef4444" />
             </div>
             <span style={{ fontSize: '12px', fontWeight: 600, color: 'var(--royal-text-gray)', display: 'flex', alignItems: 'center', gap: '2px' }}>
-              --
+              {typeof stats?.growthPct === 'number' ? `${stats.growthPct >= 0 ? '+' : ''}${stats.growthPct}%` : '--'}
             </span>
           </div>
           <div>
-            <p style={{ margin: 0, fontSize: '13px', color: 'var(--royal-text-gray)' }}>Store Views</p>
+            <p style={{ margin: 0, fontSize: '13px', color: 'var(--royal-text-gray)' }}>Avg Order Value</p>
             <h3 style={{ margin: '4px 0 0', fontSize: '24px', fontWeight: 700, color: 'var(--royal-text-dark)' }}>
-              {hasOrders ? (totalOrders * 3) : 0}
+              ₹{(stats?.averageOrderValue || 0).toLocaleString('en-IN')}
             </h3>
           </div>
         </div>
@@ -285,11 +289,11 @@ export default function AnalyticsPage() {
           )}
         </div>
 
-        {/* Traffic Sources Pie Chart */}
+        {/* Order Status Breakdown Pie Chart */}
         <div className="royal-card" style={{ padding: '24px', display: 'flex', flexDirection: 'column' }}>
           <div style={{ marginBottom: '16px' }}>
-            <h3 style={{ margin: 0, fontSize: '18px', fontWeight: 700, color: 'var(--royal-text-dark)' }}>Traffic Sources</h3>
-            <p style={{ margin: '4px 0 0', fontSize: '13px', color: 'var(--royal-text-gray)' }}>Where your customers come from</p>
+            <h3 style={{ margin: 0, fontSize: '18px', fontWeight: 700, color: 'var(--royal-text-dark)' }}>Order Status Breakdown</h3>
+            <p style={{ margin: '4px 0 0', fontSize: '13px', color: 'var(--royal-text-gray)' }}>Share of orders by fulfillment stage</p>
           </div>
           {trafficData && trafficData.length > 0 ? (
             <>
@@ -344,8 +348,8 @@ export default function AnalyticsPage() {
               color: 'var(--royal-text-gray)',
             }}>
               <PieIcon size={36} style={{ opacity: 0.35, marginBottom: '10px' }} />
-              <p style={{ margin: '0 0 4px', fontWeight: 600, fontSize: '14px', color: 'var(--royal-text-dark)' }}>No Traffic Data</p>
-              <p style={{ margin: 0, fontSize: '13px' }}>Traffic sources breakdown will appear once visits are recorded.</p>
+              <p style={{ margin: '0 0 4px', fontWeight: 600, fontSize: '14px', color: 'var(--royal-text-dark)' }}>No Orders in Selected Range</p>
+              <p style={{ margin: 0, fontSize: '13px' }}>Order status breakdown will appear once orders arrive for this period.</p>
             </div>
           )}
         </div>

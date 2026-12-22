@@ -12,26 +12,54 @@ export default function ReviewsPage() {
   const [stats, setStats] = useState<any>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState('');
+  const [replyingId, setReplyingId] = useState<string | null>(null);
+  const [replyDraft, setReplyDraft] = useState('');
+  const [replyError, setReplyError] = useState('');
+  const [submittingReply, setSubmittingReply] = useState(false);
+
+  const loadReviews = async () => {
+    try {
+      const [reviewsData, statsData] = await Promise.all([
+        fetchApi('/vendor/reviews'),
+        fetchApi('/vendor/reviews/stats')
+      ]);
+      setReviews(reviewsData || []);
+      setStats(statsData || { rating: 0, total: 0 });
+    } catch (err: any) {
+      setError(err.message || 'Failed to load reviews. Backend API is unreachable.');
+    } finally {
+      setIsLoading(false);
+    }
+  };
 
   useEffect(() => {
-    const loadReviews = async () => {
-      try {
-        // Instant real-time reviews fetch
-        
-        const [reviewsData, statsData] = await Promise.all([
-          fetchApi('/vendor/reviews'),
-          fetchApi('/vendor/reviews/stats')
-        ]);
-        setReviews(reviewsData || []);
-        setStats(statsData || { rating: 0, total: 0 });
-      } catch (err: any) {
-        setError(err.message || 'Failed to load reviews. Backend API is unreachable.');
-      } finally {
-        setIsLoading(false);
-      }
-    };
     loadReviews();
   }, []);
+
+  const handleSendReply = async (reviewId: string) => {
+    if (!replyDraft.trim()) return;
+    setSubmittingReply(true);
+    setReplyError('');
+    try {
+      const res = await fetchApi(`/vendor/reviews/${reviewId}/reply`, {
+        method: 'POST',
+        body: JSON.stringify({ reply: replyDraft.trim() }),
+      });
+      setReviews((prev) =>
+        prev.map((r) =>
+          r.id === reviewId
+            ? { ...r, replied: true, vendor_reply: res?.vendor_reply || replyDraft.trim(), vendor_reply_at: res?.vendor_reply_at }
+            : r
+        )
+      );
+      setReplyingId(null);
+      setReplyDraft('');
+    } catch (err: any) {
+      setReplyError(err.message || 'Failed to publish reply.');
+    } finally {
+      setSubmittingReply(false);
+    }
+  };
 
   const filteredReviews = reviews.filter(review => {
     if (activeTab === 'All') return true;
@@ -181,17 +209,62 @@ export default function ReviewsPage() {
 
               {/* Review Text */}
               <p style={{ margin: 0, fontSize: '14px', color: 'var(--royal-text-dark)', lineHeight: 1.5 }}>
-                "{review.comment}"
+                &quot;{review.comment}&quot;
               </p>
+
+              {(review.vendor_reply || review.replied) && (
+                <div style={{ padding: '10px 12px', borderRadius: '10px', background: '#fff9f5', border: '1px solid #f3e8dd', fontSize: '13px', color: 'var(--royal-text-dark)' }}>
+                  <strong style={{ color: 'var(--royal-maroon)' }}>Your Reply: </strong>
+                  <span>{review.vendor_reply || 'Replied'}</span>
+                </div>
+              )}
+
+              {replyingId === review.id && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', padding: '12px', background: '#faf7f2', borderRadius: '10px', border: '1px solid var(--royal-border)' }}>
+                  <textarea
+                    rows={2}
+                    value={replyDraft}
+                    onChange={(e) => setReplyDraft(e.target.value)}
+                    placeholder="Write a polite public response to this customer..."
+                    style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid var(--royal-border)', fontSize: '13px', fontFamily: 'inherit', boxSizing: 'border-box' }}
+                  />
+                  {replyError && <span style={{ color: '#b91c1c', fontSize: '12px' }}>{replyError}</span>}
+                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
+                    <button
+                      type="button"
+                      onClick={() => { setReplyingId(null); setReplyDraft(''); setReplyError(''); }}
+                      style={{ background: '#fff', border: '1px solid var(--royal-border)', borderRadius: '8px', padding: '5px 12px', fontSize: '12.5px', cursor: 'pointer' }}
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      disabled={submittingReply || !replyDraft.trim()}
+                      onClick={() => handleSendReply(review.id)}
+                      className="btn-royal-maroon"
+                      style={{ borderRadius: '8px', padding: '5px 14px', fontSize: '12.5px', cursor: submittingReply ? 'not-allowed' : 'pointer' }}
+                    >
+                      {submittingReply ? 'Posting...' : 'Post Reply'}
+                    </button>
+                  </div>
+                </div>
+              )}
 
               {/* Actions */}
               <div style={{ marginTop: 'auto', paddingTop: '12px', borderTop: '1px dashed var(--royal-border)', display: 'flex', justifyContent: 'flex-end' }}>
-                {review.replied ? (
-                  <span style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '13px', fontWeight: 600, color: '#16a34a' }}>
-                    <CheckCircle2 size={16} /> Replied
-                  </span>
+                {review.replied || review.vendor_reply ? (
+                  <button
+                    type="button"
+                    onClick={() => { setReplyingId(review.id); setReplyDraft(review.vendor_reply || ''); setReplyError(''); }}
+                    style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '13px', fontWeight: 600, color: '#16a34a', background: 'none', border: 'none', cursor: 'pointer' }}
+                  >
+                    <CheckCircle2 size={16} /> Replied (Edit)
+                  </button>
                 ) : (
-                  <button style={{ 
+                  <button
+                    type="button"
+                    onClick={() => { setReplyingId(review.id); setReplyDraft(''); setReplyError(''); }}
+                    style={{
                     display: 'flex', 
                     alignItems: 'center', 
                     gap: '6px', 
