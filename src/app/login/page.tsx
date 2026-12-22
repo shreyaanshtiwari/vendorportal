@@ -40,14 +40,13 @@ export default function VendorLoginPage() {
         password,
       });
 
-      // If initial sign-in fails, trigger self-healing recovery endpoint
+      // If initial sign-in fails, check vendor approval status safely (no password mutation)
       if (supaRes.error || !supaRes.data?.session?.access_token) {
-        console.warn('Initial Supabase auth sign-in failed, attempting recovery resolution...', supaRes.error?.message);
         try {
           const res = await fetch('/api/vendor/auth-resolve', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ email: trimmedEmail, password }),
+            body: JSON.stringify({ email: trimmedEmail }),
           });
           const resolveData = await res.json().catch(() => null);
 
@@ -62,21 +61,8 @@ export default function VendorLoginPage() {
             setIsLoading(false);
             return;
           }
-
-          if (resolveData?.success && resolveData?.resolved) {
-            // Self-healing succeeded: retry Supabase sign-in with authoritative email
-            const targetLoginEmail = resolveData.actualEmail || trimmedEmail;
-            supaRes = await supabase.auth.signInWithPassword({
-              email: targetLoginEmail,
-              password,
-            });
-          } else if (resolveData?.error && !resolveData?.error.includes('No vendor store found')) {
-            setError(resolveData.error);
-            setIsLoading(false);
-            return;
-          }
         } catch (resolveErr) {
-          console.error('Auth resolve network error:', resolveErr);
+          console.error('Auth status check error:', resolveErr);
         }
       }
 
@@ -105,12 +91,15 @@ export default function VendorLoginPage() {
             resolvedProfile = vRow || {};
           }
 
-          // If user exists in auth but missing in vendor_members, heal mapping
+          // If user exists in auth but missing in vendor_members, heal mapping with verified Bearer JWT
           if (!resolvedVendorId) {
             const res = await fetch('/api/vendor/auth-resolve', {
               method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ email: user.email || trimmedEmail, password }),
+              headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${token}`,
+              },
+              body: JSON.stringify({ email: user.email || trimmedEmail }),
             });
             const rData = await res.json().catch(() => null);
             if (rData?.vendorId) {

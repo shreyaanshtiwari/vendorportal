@@ -35,6 +35,7 @@ interface VendorLayoutProps {
 const VendorLayout: React.FC<VendorLayoutProps> = ({ children }) => {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isAuthenticated, setIsAuthenticated] = useState<boolean | null>(null);
+  const [unreadCount, setUnreadCount] = useState(0);
   const pathname = usePathname();
   const router = useRouter();
   
@@ -125,6 +126,10 @@ const VendorLayout: React.FC<VendorLayoutProps> = ({ children }) => {
           return;
         }
 
+        if (session.access_token) {
+          localStorage.setItem('vendor_token', session.access_token);
+        }
+
         const { data: members } = await supabase
           .from('vendor_members')
           .select('vendor_id, member_role, vendor:vendors(*)')
@@ -175,8 +180,22 @@ const VendorLayout: React.FC<VendorLayoutProps> = ({ children }) => {
 
     verifyVendorAccess();
 
+    const loadUnreadCount = async () => {
+      try {
+        const notifData = await fetchApi('/vendor/notifications');
+        const list = Array.isArray(notifData) ? notifData : (notifData?.notifications || []);
+        const unread = list.filter((n: any) => !n.is_read).length;
+        if (isMounted) setUnreadCount(unread);
+      } catch {}
+    };
+    loadUnreadCount();
+
+    const handleUpdate = () => loadUnreadCount();
+    window.addEventListener('vendor-notifications-updated', handleUpdate);
+
     return () => {
       isMounted = false;
+      window.removeEventListener('vendor-notifications-updated', handleUpdate);
     };
   }, [pathname, router]);
 
@@ -235,17 +254,28 @@ const VendorLayout: React.FC<VendorLayoutProps> = ({ children }) => {
               <Link href="/notifications" style={{ textDecoration: 'none', display: 'flex', alignItems: 'center' }}>
                 <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
                   <Bell color="white" size={24} />
-                  {/* Notification Badge */}
-                  <div style={{
-                    position: 'absolute',
-                    top: '-2px',
-                    right: '-2px',
-                    width: '10px',
-                    height: '10px',
-                    background: '#ff4444',
-                    borderRadius: '50%',
-                    border: '2px solid var(--royal-maroon)'
-                  }} />
+                  {unreadCount > 0 && (
+                    <span style={{
+                      position: 'absolute',
+                      top: '-6px',
+                      right: '-6px',
+                      minWidth: '17px',
+                      height: '17px',
+                      background: '#DC2626',
+                      color: '#FFFFFF',
+                      fontSize: '10px',
+                      fontWeight: 800,
+                      borderRadius: '10px',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      padding: '0 4px',
+                      border: '2px solid var(--royal-maroon)',
+                      boxShadow: '0 2px 6px rgba(0,0,0,0.3)'
+                    }}>
+                      {unreadCount > 9 ? '9+' : unreadCount}
+                    </span>
+                  )}
                 </div>
               </Link>
             </div>
@@ -293,9 +323,24 @@ const VendorLayout: React.FC<VendorLayoutProps> = ({ children }) => {
             <Store size={20} />
             Store Profile
           </Link>
-          <Link href="/notifications" className="nav-item">
-            <Bell size={20} />
-            Notifications
+          <Link href="/notifications" className={`nav-item ${pathname === '/notifications' ? 'active' : ''}`} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+              <Bell size={20} />
+              Notifications
+            </div>
+            {unreadCount > 0 && (
+              <span style={{
+                background: '#DC2626',
+                color: '#FFF',
+                fontSize: '10.5px',
+                fontWeight: 700,
+                padding: '2px 8px',
+                borderRadius: '12px',
+                marginLeft: 'auto'
+              }}>
+                {unreadCount > 9 ? '9+' : unreadCount}
+              </span>
+            )}
           </Link>
 
           <Link href="/more" className={`nav-item ${pathname === '/more' ? 'active' : ''}`}>

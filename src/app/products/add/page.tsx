@@ -117,7 +117,7 @@ export default function AddProductPage() {
             shelf_life_days: 30,
             is_vegetarian: true,
             approval_status: 'PENDING',
-            is_active: true,
+            is_active: false,
           })
           .select('id')
           .single();

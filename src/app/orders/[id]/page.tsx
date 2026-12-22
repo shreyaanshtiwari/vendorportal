@@ -1,7 +1,7 @@
 "use client";
 
 import React, { use, useState, useEffect } from 'react';
-import { Phone, MapPin, Loader2, CheckCircle2, ArrowLeft } from 'lucide-react';
+import { Phone, MapPin, Loader2, CheckCircle2, ArrowLeft, Printer, Sparkles } from 'lucide-react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { fetchApi } from '../../../lib/api';
@@ -17,6 +17,12 @@ export default function OrderDetailsPage({ params }: { params: Promise<{ id: str
   const [isUpdating, setIsUpdating] = useState(false);
   const [error, setError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
+
+  const handlePrintDispatchSlip = () => {
+    if (typeof window !== 'undefined') {
+      window.print();
+    }
+  };
 
   const loadOrder = async () => {
     try {
@@ -92,8 +98,8 @@ export default function OrderDetailsPage({ params }: { params: Promise<{ id: str
         </Link>
       </div>
 
-      {/* Top Details */}
-      <div style={{ padding: '8px 0 16px', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+      {/* Top Details & Action Toolbar */}
+      <div style={{ padding: '8px 0 16px', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '12px' }}>
         <div>
           <h2 style={{ fontSize: '22px', margin: '0 0 4px', color: 'var(--royal-text-dark)', fontWeight: 700 }}>
             Order #{orderData?.id?.substring(0, 8)}
@@ -102,9 +108,33 @@ export default function OrderDetailsPage({ params }: { params: Promise<{ id: str
             Placed on {orderData?.time || orderData?.created_at || orderData?.date}
           </p>
         </div>
-        <span className={`status-badge status-${currentStatus.toLowerCase()}`} style={{ padding: '6px 12px', borderRadius: '16px', fontSize: '0.8rem', fontWeight: 700 }}>
-          {currentStatus.replace(/_/g, ' ')}
-        </span>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <button
+            onClick={handlePrintDispatchSlip}
+            title="Print Kitchen Packaging & Dispatch Slip"
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '6px',
+              padding: '7px 14px',
+              borderRadius: '20px',
+              border: '1px solid var(--royal-border)',
+              background: 'white',
+              color: 'var(--royal-maroon)',
+              fontSize: '12px',
+              fontWeight: 700,
+              cursor: 'pointer',
+              boxShadow: '0 2px 6px rgba(0,0,0,0.04)',
+              transition: 'all 0.2s ease'
+            }}
+          >
+            <Printer size={14} />
+            <span>Kitchen Slip</span>
+          </button>
+          <span className={`status-badge status-${currentStatus.toLowerCase()}`} style={{ padding: '6px 12px', borderRadius: '16px', fontSize: '0.8rem', fontWeight: 700 }}>
+            {currentStatus.replace(/_/g, ' ')}
+          </span>
+        </div>
       </div>
 
       {successMsg && (
@@ -176,6 +206,80 @@ export default function OrderDetailsPage({ params }: { params: Promise<{ id: str
             <p style={{ margin: 0, color: '#166534', fontSize: '0.8rem' }}>The central hub / admin is assigning a delivery agent to collect this parcel.</p>
           </div>
         )}
+
+        {/* Printable Kitchen Packaging & Dispatch Slip Card (Feature 5) */}
+        <div style={{
+          background: '#fffdfa',
+          border: '2px dashed var(--royal-gold)',
+          borderRadius: '16px',
+          padding: '20px 24px',
+          boxShadow: '0 4px 16px rgba(186, 132, 38, 0.08)'
+        }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', borderBottom: '1px solid #e5e7eb', paddingBottom: '14px', marginBottom: '16px', flexWrap: 'wrap', gap: '8px' }}>
+            <div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '4px' }}>
+                <Sparkles size={16} color="var(--royal-gold)" />
+                <span style={{ fontSize: '11px', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '1px', color: 'var(--royal-maroon)' }}>
+                  SwadDesh Artisan Kitchen Dispatch Slip
+                </span>
+              </div>
+              <h3 style={{ fontSize: '17px', fontWeight: 800, color: 'var(--royal-text-dark)', margin: 0 }}>
+                Package Batch #{orderData?.id?.substring(0, 8).toUpperCase()}
+              </h3>
+            </div>
+            <button
+              onClick={handlePrintDispatchSlip}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px',
+                padding: '7px 14px',
+                background: 'var(--royal-maroon)',
+                color: 'white',
+                border: 'none',
+                borderRadius: '8px',
+                fontSize: '12px',
+                fontWeight: 600,
+                cursor: 'pointer'
+              }}
+            >
+              <Printer size={14} /> Print Label
+            </button>
+          </div>
+
+          {/* Kitchen Packaging Checklist */}
+          <div style={{ background: '#f8fafc', borderRadius: '10px', padding: '12px 16px', marginBottom: '14px', border: '1px solid #e2e8f0' }}>
+            <span style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', color: '#475569', letterSpacing: '0.5px', display: 'block', marginBottom: '8px' }}>
+              Kitchen Packaging Checklist
+            </span>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '8px', fontSize: '12px', color: '#334155', fontWeight: 500 }}>
+              <div>☑ Pure Desi Ghee / Authentic Recipe</div>
+              <div>☑ Fresh-Lock Thermal Sealed</div>
+              <div>☑ Tamper-Evident Security Seal Affixed</div>
+              <div>☑ Batch Date &amp; Best Before Labeled</div>
+            </div>
+          </div>
+
+          {/* Special Gift Notes if present (Feature 4 integration) */}
+          {(orderData?.notes || orderData?.customerNotes) && (String(orderData?.notes || orderData?.customerNotes).includes('[ROYAL GIFT]')) && (
+            <div style={{ background: '#fef3c7', border: '1px solid #fde68a', borderRadius: '10px', padding: '12px 16px', marginBottom: '14px' }}>
+              <strong style={{ color: '#92400e', fontSize: '12px', display: 'block', marginBottom: '4px' }}>
+                🎁 SPECIAL ROYAL GIFT PACKAGING:
+              </strong>
+              <p style={{ margin: 0, fontSize: '12px', color: '#b45309', fontStyle: 'italic' }}>
+                {orderData?.notes || orderData?.customerNotes}
+              </p>
+              <span style={{ fontSize: '10px', color: '#78350f', fontWeight: 700, marginTop: '4px', display: 'block' }}>
+                ⚠️ Do NOT include price/invoice in the delivery box.
+              </span>
+            </div>
+          )}
+
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '11px', color: '#64748b', borderTop: '1px dashed #cbd5e1', paddingTop: '10px' }}>
+            <span>Verified by Artisan Kitchen Supervisor</span>
+            <span style={{ fontFamily: 'monospace', fontWeight: 700 }}>AUTH-VERIFIED-BATCH</span>
+          </div>
+        </div>
 
         {/* Customer Details Card */}
         <div className="royal-card" style={{ padding: '20px' }}>

@@ -1,17 +1,54 @@
 "use client";
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
-import { Search, Filter, ChevronRight, Loader2 } from 'lucide-react';
+import { Search, Filter, ChevronRight, Loader2, Volume2, VolumeX, Bell } from 'lucide-react';
 import { fetchApi } from '../../lib/api';
 import { Skeleton } from '../../components/ui/Skeleton';
 import '../../styles/dashboard.css';
+
+/**
+ * Synthesizes an authentic temple brass bell harmonic chime using Web Audio API
+ */
+function playTempleBellChime() {
+  if (typeof window === 'undefined') return;
+  try {
+    const AudioContextClass = window.AudioContext || (window as any).webkitAudioContext;
+    if (!AudioContextClass) return;
+    const ctx = new AudioContextClass();
+    const now = ctx.currentTime;
+
+    // Resonant brass bell frequencies (D5, A5, D6 harmonic stack)
+    const harmonics = [587.33, 880.0, 1174.66, 1760.0];
+    harmonics.forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now);
+
+      // Bell envelope: sharp strike attack, smooth resonant decay
+      const initialVol = 0.22 / (idx + 1);
+      gain.gain.setValueAtTime(initialVol, now);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 1.8);
+
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+
+      osc.start(now);
+      osc.stop(now + 1.8);
+    });
+  } catch (err) {
+    console.warn('Audio chime blocked or unavailable:', err);
+  }
+}
 
 export default function OrdersPage() {
   const [activeTab, setActiveTab] = useState('ALL');
   const [orders, setOrders] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState('');
+  const [soundEnabled, setSoundEnabled] = useState(true);
+  const prevOrderCountRef = useRef<number | null>(null);
 
   const TABS = [
     { id: 'ALL', label: 'All' },
@@ -23,20 +60,56 @@ export default function OrdersPage() {
     { id: 'CANCELLED', label: 'Cancelled' },
   ];
 
+  // Initialize sound preference
   useEffect(() => {
-    const loadOrders = async () => {
-      try {
-        const data = await fetchApi('/vendor/orders');
-        setOrders(data || []);
-      } catch (err: any) {
-        setError(err.message || 'Failed to load orders. Backend API is unreachable.');
-      } finally {
-        setIsLoading(false);
+    try {
+      const saved = localStorage.getItem('vendor_order_sound');
+      if (saved !== null) {
+        setSoundEnabled(saved === 'true');
       }
-    };
-
-    loadOrders();
+    } catch {}
   }, []);
+
+  const toggleSound = () => {
+    const next = !soundEnabled;
+    setSoundEnabled(next);
+    try {
+      localStorage.setItem('vendor_order_sound', String(next));
+    } catch {}
+    if (next) {
+      playTempleBellChime();
+    }
+  };
+
+  const loadOrders = async (silent = false) => {
+    try {
+      if (!silent) setIsLoading(true);
+      const data = await fetchApi('/vendor/orders');
+      const list = Array.isArray(data) ? data : [];
+      
+      // If new orders arrived while viewing, ring chime!
+      if (prevOrderCountRef.current !== null && list.length > prevOrderCountRef.current && soundEnabled) {
+        playTempleBellChime();
+      }
+      prevOrderCountRef.current = list.length;
+      setOrders(list);
+    } catch (err: any) {
+      if (!silent) setError(err.message || 'Failed to load orders. Backend API is unreachable.');
+    } finally {
+      if (!silent) setIsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadOrders();
+
+    // Auto-poll every 30 seconds for new incoming orders
+    const timer = setInterval(() => {
+      loadOrders(true);
+    }, 30000);
+
+    return () => clearInterval(timer);
+  }, [soundEnabled]);
 
   const filteredOrders = activeTab === 'ALL'
     ? orders
@@ -45,10 +118,60 @@ export default function OrdersPage() {
   return (
     <div style={{ width: '100%', maxWidth: '1200px', margin: '0 auto', paddingBottom: '40px' }}>
 
-      {/* Page Title */}
-      <div className="desktop-only" style={{ marginBottom: '24px' }}>
-        <h1 style={{ fontSize: '24px', fontWeight: 700, color: 'var(--royal-text-dark)', margin: 0 }}>Orders</h1>
-        <p style={{ fontSize: '14px', color: 'var(--royal-text-gray)', margin: '4px 0 0' }}>Manage and fulfill incoming customer orders</p>
+      {/* Page Title & Live Audio Bell Controls */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '24px', flexWrap: 'wrap', gap: '12px' }}>
+        <div>
+          <h1 style={{ fontSize: '24px', fontWeight: 700, color: 'var(--royal-text-dark)', margin: 0 }}>Orders</h1>
+          <p style={{ fontSize: '14px', color: 'var(--royal-text-gray)', margin: '4px 0 0' }}>Manage and fulfill incoming customer orders</p>
+        </div>
+
+        {/* Live Audio Bell Controls */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <button
+            onClick={toggleSound}
+            title={soundEnabled ? "Mute order sound chime" : "Enable order sound chime"}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '6px',
+              padding: '8px 14px',
+              borderRadius: '20px',
+              border: soundEnabled ? '1px solid #15803d' : '1px solid #d1d5db',
+              background: soundEnabled ? '#f0fdf4' : '#f9fafb',
+              color: soundEnabled ? '#15803d' : '#6b7280',
+              fontSize: '12px',
+              fontWeight: 600,
+              cursor: 'pointer',
+              transition: 'all 0.2s ease'
+            }}
+          >
+            {soundEnabled ? <Volume2 size={16} /> : <VolumeX size={16} />}
+            <span>{soundEnabled ? "Chime ON" : "Chime OFF"}</span>
+          </button>
+
+          <button
+            onClick={playTempleBellChime}
+            title="Test Temple Brass Bell Sound"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '4px',
+              padding: '8px 12px',
+              borderRadius: '20px',
+              border: '1px solid var(--royal-gold)',
+              background: 'white',
+              color: 'var(--royal-maroon)',
+              fontSize: '11px',
+              fontWeight: 700,
+              cursor: 'pointer',
+              textTransform: 'uppercase',
+              letterSpacing: '0.5px'
+            }}
+          >
+            <Bell size={13} />
+            <span>Test Sound</span>
+          </button>
+        </div>
       </div>
 
       {/* Category Tabs */}

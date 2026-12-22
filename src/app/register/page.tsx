@@ -94,33 +94,56 @@ export default function VendorRegisterPage() {
     setError('');
 
     try {
-      // 1. Create Supabase Auth user account with the vendor credentials
+      // 1. Create Supabase Auth user account and obtain verified Bearer access token
       let registeredUserId: string | null = null;
-      try {
-        const { data: supaAuthData, error: supaErr } = await supabase.auth.signUp({
-          email: form.email.trim(),
-          password: form.password,
-          options: {
-            data: {
-              role: 'VENDOR',
-              full_name: form.ownerName.trim(),
-              phone: form.phone.trim(),
-              store_name: form.storeName.trim(),
-            },
+      let accessToken: string | null = null;
+      const { data: supaAuthData, error: supaErr } = await supabase.auth.signUp({
+        email: form.email.trim(),
+        password: form.password,
+        options: {
+          data: {
+            role: 'VENDOR',
+            full_name: form.ownerName.trim(),
+            phone: form.phone.trim(),
+            store_name: form.storeName.trim(),
           },
-        });
-        if (supaAuthData?.user?.id) {
-          registeredUserId = supaAuthData.user.id;
-        } else if (supaErr) {
-          console.warn('Supabase signUp warning:', supaErr.message);
-        }
-      } catch (authException) {
-        console.warn('Supabase signUp exception:', authException);
+        },
+      });
+
+      if (supaAuthData?.user?.id) {
+        registeredUserId = supaAuthData.user.id;
+      }
+      if (supaAuthData?.session?.access_token) {
+        accessToken = supaAuthData.session.access_token;
       }
 
-      // 2. Submit store registration with userId to backend
+      if (!accessToken) {
+        const { data: signInData } = await supabase.auth.signInWithPassword({
+          email: form.email.trim(),
+          password: form.password,
+        });
+        if (signInData?.session?.access_token) {
+          accessToken = signInData.session.access_token;
+          registeredUserId = signInData.user?.id || registeredUserId;
+        }
+      }
+
+      if (!accessToken) {
+        if (supaAuthData?.user) {
+          setError('Account created. Please confirm your email verification link, then sign in to complete store registration.');
+        } else {
+          setError(supaErr?.message || 'Unable to authenticate account for vendor registration.');
+        }
+        setIsLoading(false);
+        return;
+      }
+
+      // 2. Submit store registration with verified Supabase Bearer JWT
       await fetchApi('/vendor/register', {
         method: 'POST',
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+        },
         body: JSON.stringify({
           userId: registeredUserId,
           ownerName: form.ownerName,

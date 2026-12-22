@@ -9,6 +9,8 @@ const DashboardHeader = () => {
   const [profile, setProfile] = useState<any>(null);
   const [isLoading, setIsLoading] = useState(true);
 
+  const [unreadCount, setUnreadCount] = useState(0);
+
   useEffect(() => {
     const loadProfile = async () => {
       try {
@@ -22,7 +24,27 @@ const DashboardHeader = () => {
         setIsLoading(false);
       }
     };
+
+    const loadUnreadCount = async () => {
+      try {
+        const notifData = await fetchApi('/vendor/notifications');
+        const list = Array.isArray(notifData) ? notifData : (notifData?.notifications || []);
+        const unread = list.filter((n: any) => !n.is_read).length;
+        setUnreadCount(unread);
+      } catch {}
+    };
+
     loadProfile();
+    loadUnreadCount();
+
+    const handleUpdate = () => loadUnreadCount();
+    window.addEventListener('vendor-notifications-updated', handleUpdate);
+    const interval = setInterval(loadUnreadCount, 30000);
+
+    return () => {
+      window.removeEventListener('vendor-notifications-updated', handleUpdate);
+      clearInterval(interval);
+    };
   }, []);
 
   const shopName = profile?.shopName || profile?.ownerName || 'My Store';
@@ -39,12 +61,33 @@ const DashboardHeader = () => {
       </div>
       
       <div className="user-profile">
-        <Link href="/notifications" className="notification-bell">
+        <Link href="/notifications" className="notification-bell" style={{ position: 'relative' }}>
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#6E5A53" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
             <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
           </svg>
-          <div className="notification-dot"></div>
+          {unreadCount > 0 && (
+            <span style={{
+              position: 'absolute',
+              top: '-4px',
+              right: '-4px',
+              background: '#DC2626',
+              color: '#FFFFFF',
+              fontSize: '10px',
+              fontWeight: 800,
+              minWidth: '17px',
+              height: '17px',
+              borderRadius: '10px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              padding: '0 4px',
+              border: '2px solid #FFFFFF',
+              boxShadow: '0 2px 6px rgba(220, 38, 38, 0.4)'
+            }}>
+              {unreadCount > 9 ? '9+' : unreadCount}
+            </span>
+          )}
         </Link>
         
         <Link href="/profile" className="profile-info" style={{ textDecoration: 'none', display: 'flex', alignItems: 'center', gap: '12px' }}>
