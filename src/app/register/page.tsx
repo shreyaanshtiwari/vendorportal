@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import Image from 'next/image';
@@ -49,8 +49,22 @@ export default function VendorRegisterPage() {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState(false);
+  const [submittedInfo, setSubmittedInfo] = useState<{ storeName: string; email: string } | null>(null);
   const [awaitingVerification, setAwaitingVerification] = useState(false);
   const [focusedField, setFocusedField] = useState<string | null>(null);
+
+  useEffect(() => {
+    try {
+      const saved = sessionStorage.getItem('swaddesh_vendor_submitted_info');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed?.email) {
+          setSubmittedInfo(parsed);
+          setSuccess(true);
+        }
+      }
+    } catch {}
+  }, []);
 
   const set = (field: keyof FormData) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
     setForm(prev => ({ ...prev, [field]: e.target.value }));
@@ -208,6 +222,11 @@ export default function VendorRegisterPage() {
         }),
       });
       localStorage.removeItem('swaddesh_pending_vendor_registration');
+      const info = { storeName: form.storeName.trim(), email: normalizedEmail };
+      try {
+        sessionStorage.setItem('swaddesh_vendor_submitted_info', JSON.stringify(info));
+      } catch {}
+      setSubmittedInfo(info);
       setSuccess(true);
     } catch (err: any) {
       let msg = err.message || 'Registration failed. Please try again.';
@@ -285,25 +304,44 @@ export default function VendorRegisterPage() {
             <CheckCircle2 size={40} color="white" />
           </div>
           <h2 style={{ fontSize: '26px', fontWeight: 800, color: 'var(--royal-text-dark, #111827)', margin: '0 0 12px' }}>
-            Registration Submitted!
+            Pending Admin Approval
           </h2>
-          <p style={{ fontSize: '15px', color: 'var(--royal-text-gray, #6b7280)', margin: '0 0 32px', lineHeight: 1.6 }}>
-            Your vendor application has been received. Our team will review your details and send you an approval email within <strong>24–48 hours</strong>.
+          <p style={{ fontSize: '15px', color: 'var(--royal-text-gray, #6b7280)', margin: '0 0 28px', lineHeight: 1.6 }}>
+            Your store application {submittedInfo?.storeName ? <>for <strong>{submittedInfo.storeName}</strong> </> : ''}has been submitted. Our team will verify your details within <strong>24–48 hours</strong>. Once approved, you can sign in to manage your store.
           </p>
-          <Link href="/login" style={{
-            display: 'inline-flex', alignItems: 'center', gap: '8px',
-            padding: '14px 32px',
-            background: 'var(--royal-maroon, #4F5D2F)',
-            color: 'white', borderRadius: '12px', fontWeight: 700,
-            fontSize: '15px', textDecoration: 'none',
-            boxShadow: '0 4px 15px rgba(79, 93, 47, 0.35)',
-            transition: 'background 0.2s',
-          }}
-          onMouseOver={(e) => { e.currentTarget.style.background = 'var(--royal-maroon-hover, #3B4623)'; }}
-          onMouseOut={(e) => { e.currentTarget.style.background = 'var(--royal-maroon, #4F5D2F)'; }}
-          >
-            Go to Sign In <ArrowRight size={18} />
-          </Link>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', alignItems: 'center' }}>
+            <Link
+              href="/login"
+              onClick={() => { try { sessionStorage.removeItem('swaddesh_vendor_submitted_info'); } catch {} }}
+              style={{
+                display: 'inline-flex', alignItems: 'center', gap: '8px',
+                padding: '14px 32px',
+                background: 'var(--royal-maroon, #4F5D2F)',
+                color: 'white', borderRadius: '12px', fontWeight: 700,
+                fontSize: '15px', textDecoration: 'none',
+                boxShadow: '0 4px 15px rgba(79, 93, 47, 0.35)',
+                transition: 'background 0.2s',
+              }}
+              onMouseOver={(e) => { e.currentTarget.style.background = 'var(--royal-maroon-hover, #3B4623)'; }}
+              onMouseOut={(e) => { e.currentTarget.style.background = 'var(--royal-maroon, #4F5D2F)'; }}
+            >
+              Go to Sign In <ArrowRight size={18} />
+            </Link>
+            <button
+              type="button"
+              onClick={() => {
+                try { sessionStorage.removeItem('swaddesh_vendor_submitted_info'); } catch {}
+                setSuccess(false);
+                setSubmittedInfo(null);
+              }}
+              style={{
+                background: 'none', border: 'none', color: 'var(--royal-text-gray, #6b7280)',
+                fontSize: '13px', fontWeight: 600, cursor: 'pointer', textDecoration: 'underline',
+              }}
+            >
+              Register another store
+            </button>
+          </div>
         </div>
       </div>
     );

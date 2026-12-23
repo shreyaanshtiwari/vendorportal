@@ -9,17 +9,26 @@ export default function ServerWakeupBanner() {
     const [isReconnected, setIsReconnected] = useState(false);
     const pollIntervalRef = useRef<NodeJS.Timeout | null>(null);
     const progressTimerRef = useRef<NodeJS.Timeout | null>(null);
+    const shouldReloadOnRestoreRef = useRef(false);
+
+    const isAuthPage = () => {
+        if (typeof window === 'undefined') return false;
+        const p = window.location.pathname;
+        return p.startsWith('/login') || p.startsWith('/register');
+    };
 
     useEffect(() => {
         const handleColdStart = () => {
             if (isWakingUp || isReconnected) return;
+            shouldReloadOnRestoreRef.current = false;
             setIsWakingUp(true);
             setProgress(5);
         };
 
         const handleAwake = () => {
             if (!isWakingUp) return;
-            handleConnectionRestored();
+            // The in-flight API call itself succeeded; do not force-reload auth or form pages.
+            handleConnectionRestored(false);
         };
 
         window.addEventListener('server-cold-starting', handleColdStart);
@@ -48,7 +57,7 @@ export default function ServerWakeupBanner() {
                 try {
                     const res = await fetch('/api/health', { cache: 'no-store' });
                     if (res.ok) {
-                        handleConnectionRestored();
+                        handleConnectionRestored(true);
                     }
                 } catch (e) {
                     // Still booting
@@ -62,9 +71,11 @@ export default function ServerWakeupBanner() {
         }
     }, [isWakingUp, isReconnected]);
 
-    const handleConnectionRestored = () => {
+    const handleConnectionRestored = (fromHealthPoll: boolean) => {
         if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
         if (progressTimerRef.current) clearInterval(progressTimerRef.current);
+        const allowReload = fromHealthPoll && !isAuthPage();
+        shouldReloadOnRestoreRef.current = allowReload;
         setProgress(100);
         setIsReconnected(true);
 
@@ -72,7 +83,9 @@ export default function ServerWakeupBanner() {
             setIsWakingUp(false);
             setIsReconnected(false);
             setProgress(0);
-            window.location.reload();
+            if (allowReload) {
+                window.location.reload();
+            }
         }, 1200);
     };
 
@@ -127,8 +140,10 @@ export default function ServerWakeupBanner() {
 
                     <p style={{ margin: 0, fontSize: '0.78rem', color: '#D4C4B5', lineHeight: 1.4 }}>
                         {isReconnected
-                            ? 'Server is online. Refreshing page data now...'
-                            : 'Backend is waking up from idle mode (~35s). Your page will open automatically!'}
+                            ? (shouldReloadOnRestoreRef.current
+                                ? 'Server is online. Refreshing page data now...'
+                                : 'Server is online. You can continue!')
+                            : 'Backend is waking up from idle mode (~35s). Please wait a moment...'}
                     </p>
 
                     <div style={{

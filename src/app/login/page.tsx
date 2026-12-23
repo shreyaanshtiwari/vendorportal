@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import Image from 'next/image';
@@ -24,12 +24,55 @@ export default function VendorLoginPage() {
   const [password, setPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
+  const [pendingMessage, setPendingMessage] = useState('');
   const [focusedField, setFocusedField] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    const finishVerifiedRegistration = async () => {
+      const pendingRaw = localStorage.getItem('swaddesh_pending_vendor_registration');
+      if (!pendingRaw) return;
+      try {
+        const pending = JSON.parse(pendingRaw);
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!active || !session?.access_token || !session?.user) return;
+        const userEmail = (session.user.email || '').trim().toLowerCase();
+        if (pending?.email && pending.email.trim().toLowerCase() === userEmail) {
+          setIsLoading(true);
+          try {
+            await fetchApi('/vendor/register', {
+              method: 'POST',
+              headers: { Authorization: `Bearer ${session.access_token}` },
+              body: JSON.stringify({ userId: session.user.id, ...pending }),
+            });
+          } catch (regErr: any) {
+            const regMsg = String(regErr?.message || '').toLowerCase();
+            if (!regMsg.includes('already exists')) throw regErr;
+          }
+          localStorage.removeItem('swaddesh_pending_vendor_registration');
+          await supabase.auth.signOut();
+          if (active) {
+            setEmail(userEmail);
+            setPendingMessage('Your email is verified and your store application is now pending admin approval. You can sign in once approved.');
+          }
+        }
+      } catch (err: any) {
+        if (active) {
+          setError(err?.message || 'Unable to complete pending store registration.');
+        }
+      } finally {
+        if (active) setIsLoading(false);
+      }
+    };
+    finishVerifiedRegistration();
+    return () => { active = false; };
+  }, []);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
     setError('');
+    setPendingMessage('');
 
     const trimmedEmail = email.trim();
 
@@ -51,7 +94,7 @@ export default function VendorLoginPage() {
           const resolveData = await res.json().catch(() => null);
 
           if (resolveData?.status === 'PENDING') {
-            setError(resolveData.error || 'Your store registration is pending admin approval. You can access the dashboard once approved.');
+            setPendingMessage(resolveData.error || 'Your store registration is pending admin approval. You can access the dashboard once approved.');
             setIsLoading(false);
             return;
           }
@@ -175,7 +218,7 @@ export default function VendorLoginPage() {
           localStorage.removeItem('vendor_token');
           localStorage.removeItem('swaddesh_vendor_id');
           localStorage.removeItem('vendor_profile');
-          setError('Your store registration is pending admin approval. You can access the dashboard once approved.');
+          setPendingMessage('Your store registration is pending admin approval. You can access the dashboard once approved.');
           setIsLoading(false);
           return;
         }
@@ -502,6 +545,20 @@ export default function VendorLoginPage() {
                 Sign in to manage your SwadDesh store.
               </p>
             </div>
+
+            {/* Pending Approval Message */}
+            {pendingMessage && (
+              <div style={{
+                background: '#FEF3C7', color: '#92400E',
+                padding: '14px 16px', borderRadius: '12px',
+                fontSize: '14px', fontWeight: 600,
+                marginBottom: '20px', border: '1px solid #FCD34D',
+                lineHeight: 1.5,
+              }}>
+                <div>Pending Admin Approval</div>
+                <div style={{ fontWeight: 500, fontSize: '13px', marginTop: '4px' }}>{pendingMessage}</div>
+              </div>
+            )}
 
             {/* Error Message */}
             {error && (
