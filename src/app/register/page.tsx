@@ -49,6 +49,7 @@ export default function VendorRegisterPage() {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState(false);
+  const [awaitingVerification, setAwaitingVerification] = useState(false);
   const [focusedField, setFocusedField] = useState<string | null>(null);
 
   const set = (field: keyof FormData) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
@@ -94,32 +95,50 @@ export default function VendorRegisterPage() {
     setError('');
 
     try {
-      // 1. Create Supabase Auth user account and obtain verified Bearer access token
+      // 1. Obtain verified Supabase Bearer access token (reuse matching active session, or sign up / sign in)
+      const normalizedEmail = form.email.trim().toLowerCase();
       let registeredUserId: string | null = null;
       let accessToken: string | null = null;
-      const { data: supaAuthData, error: supaErr } = await supabase.auth.signUp({
-        email: form.email.trim(),
-        password: form.password,
-        options: {
-          data: {
-            role: 'VENDOR',
-            full_name: form.ownerName.trim(),
-            phone: form.phone.trim(),
-            store_name: form.storeName.trim(),
-          },
-        },
-      });
 
-      if (supaAuthData?.user?.id) {
-        registeredUserId = supaAuthData.user.id;
+      const { data: activeSessData } = await supabase.auth.getSession();
+      if (
+        activeSessData?.session?.access_token &&
+        activeSessData.session.user?.email?.trim().toLowerCase() === normalizedEmail
+      ) {
+        accessToken = activeSessData.session.access_token;
+        registeredUserId = activeSessData.session.user.id;
       }
-      if (supaAuthData?.session?.access_token) {
-        accessToken = supaAuthData.session.access_token;
+
+      let supaAuthData: any = null;
+      let supaErr: any = null;
+      if (!accessToken) {
+        const res = await supabase.auth.signUp({
+          email: normalizedEmail,
+          password: form.password,
+          options: {
+            emailRedirectTo: `${window.location.origin}/login`,
+            data: {
+              role: 'VENDOR',
+              full_name: form.ownerName.trim(),
+              phone: form.phone.trim(),
+              store_name: form.storeName.trim(),
+            },
+          },
+        });
+        supaAuthData = res.data;
+        supaErr = res.error;
+
+        if (supaAuthData?.user?.id) {
+          registeredUserId = supaAuthData.user.id;
+        }
+        if (supaAuthData?.session?.access_token) {
+          accessToken = supaAuthData.session.access_token;
+        }
       }
 
       if (!accessToken) {
         const { data: signInData } = await supabase.auth.signInWithPassword({
-          email: form.email.trim(),
+          email: normalizedEmail,
           password: form.password,
         });
         if (signInData?.session?.access_token) {
@@ -129,11 +148,40 @@ export default function VendorRegisterPage() {
       }
 
       if (!accessToken) {
-        if (supaAuthData?.user) {
-          setError('Account created. Please confirm your email verification link, then sign in to complete store registration.');
-        } else {
-          setError(supaErr?.message || 'Unable to authenticate account for vendor registration.');
+        const emptyIdentities =
+          supaAuthData?.user &&
+          Array.isArray(supaAuthData.user.identities) &&
+          supaAuthData.user.identities.length === 0;
+        const alreadyRegisteredMsg = supaErr?.message?.toLowerCase().includes('already registered');
+
+        if (emptyIdentities || alreadyRegisteredMsg) {
+          setError('An account with this email already exists. Please use that account password here, reset it on Sign In, or register with another email.');
+          setIsLoading(false);
+          return;
         }
+
+        if (supaAuthData?.user) {
+          localStorage.setItem(
+            'swaddesh_pending_vendor_registration',
+            JSON.stringify({
+              ownerName: form.ownerName.trim(),
+              email: normalizedEmail,
+              phone: form.phone.trim(),
+              storeName: form.storeName.trim(),
+              businessType: form.businessType,
+              gstNumber: form.gstNumber.trim(),
+              address: form.address.trim(),
+              city: form.city.trim(),
+              state: form.state.trim(),
+              pincode: form.pincode.trim(),
+            })
+          );
+          setAwaitingVerification(true);
+          setIsLoading(false);
+          return;
+        }
+
+        setError(supaErr?.message || 'Unable to authenticate account for vendor registration.');
         setIsLoading(false);
         return;
       }
@@ -147,7 +195,7 @@ export default function VendorRegisterPage() {
         body: JSON.stringify({
           userId: registeredUserId,
           ownerName: form.ownerName,
-          email: form.email.trim(),
+          email: normalizedEmail,
           phone: form.phone,
           password: form.password,
           storeName: form.storeName,
@@ -159,6 +207,7 @@ export default function VendorRegisterPage() {
           pincode: form.pincode,
         }),
       });
+      localStorage.removeItem('swaddesh_pending_vendor_registration');
       setSuccess(true);
     } catch (err: any) {
       let msg = err.message || 'Registration failed. Please try again.';
@@ -169,7 +218,49 @@ export default function VendorRegisterPage() {
     }
   };
 
-  // ─── Success screen ────────────────────────────────────────────────────────
+  // ─── Verification & Success screens ────────────────────────────────────────
+  if (awaitingVerification) {
+    return (
+      <div style={{
+        minHeight: '100vh', display: 'flex', alignItems: 'center',
+        justifyContent: 'center', background: 'var(--royal-cream, #fefcfb)',
+        fontFamily: 'var(--font-jakarta), sans-serif', padding: '20px',
+      }}>
+        <div style={{
+          background: 'white', borderRadius: '24px', padding: '48px 40px',
+          maxWidth: '480px', width: '100%', textAlign: 'center',
+          boxShadow: '0 20px 60px rgba(0,0,0,0.08)',
+          border: '1px solid var(--royal-border, #e5e7eb)',
+        }}>
+          <div style={{
+            width: '76px', height: '76px',
+            background: 'linear-gradient(135deg, #f59e0b, #d97706)',
+            borderRadius: '50%',
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+            margin: '0 auto 24px',
+          }}>
+            <CheckCircle2 size={38} color="white" />
+          </div>
+          <h2 style={{ fontSize: '24px', fontWeight: 800, color: 'var(--royal-text-dark, #111827)', margin: '0 0 12px' }}>
+            Confirm Email to Finish Setup
+          </h2>
+          <p style={{ fontSize: '15px', color: 'var(--royal-text-gray, #6b7280)', margin: '0 0 28px', lineHeight: 1.6 }}>
+            We sent a verification link to <strong>{form.email.trim()}</strong>. Click that link, then sign in below — your store details will be submitted automatically for Admin approval.
+          </p>
+          <Link href="/login" style={{
+            display: 'inline-flex', alignItems: 'center', gap: '8px',
+            padding: '14px 32px',
+            background: 'var(--royal-maroon, #4F5D2F)',
+            color: 'white', borderRadius: '12px', fontWeight: 700,
+            fontSize: '15px', textDecoration: 'none',
+          }}>
+            Continue to Sign In <ArrowRight size={18} />
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
   if (success) {
     return (
       <div style={{

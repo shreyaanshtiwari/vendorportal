@@ -76,6 +76,34 @@ export default function VendorLoginPage() {
         let resolvedProfile: any = null;
 
         try {
+          // Complete any pending store registration saved right before email verification
+          const pendingRaw = localStorage.getItem('swaddesh_pending_vendor_registration');
+          if (pendingRaw) {
+            try {
+              const pending = JSON.parse(pendingRaw);
+              if (
+                pending?.email &&
+                pending.email.trim().toLowerCase() === (user.email || trimmedEmail).toLowerCase()
+              ) {
+                try {
+                  await fetchApi('/vendor/register', {
+                    method: 'POST',
+                    headers: { Authorization: `Bearer ${token}` },
+                    body: JSON.stringify({ userId: user.id, ...pending }),
+                  });
+                } catch (regErr: any) {
+                  const regMsg = String(regErr?.message || '').toLowerCase();
+                  if (!regMsg.includes('already exists')) {
+                    throw regErr;
+                  }
+                }
+                localStorage.removeItem('swaddesh_pending_vendor_registration');
+              }
+            } catch (pendingErr) {
+              console.error('Pending vendor registration completion failed:', pendingErr);
+            }
+          }
+
           const { data: members } = await supabase
             .from('vendor_members')
             .select('vendor_id, member_role')
@@ -91,8 +119,8 @@ export default function VendorLoginPage() {
             resolvedProfile = vRow || {};
           }
 
-          // If user exists in auth but missing in vendor_members, heal mapping with verified Bearer JWT
-          if (!resolvedVendorId) {
+          // Call authoritative status resolver when vendorId or vendor status is hidden by RLS (e.g. PENDING/SUSPENDED/REJECTED)
+          if (!resolvedVendorId || !resolvedProfile?.status) {
             const res = await fetch('/api/vendor/auth-resolve', {
               method: 'POST',
               headers: {
@@ -109,7 +137,10 @@ export default function VendorLoginPage() {
                 .select('*')
                 .eq('id', resolvedVendorId)
                 .maybeSingle();
-              resolvedProfile = vRow || {};
+              resolvedProfile = vRow || { id: rData.vendorId, status: rData.status };
+            } else if (rData?.status) {
+              resolvedVendorId = resolvedVendorId || 'status-only';
+              resolvedProfile = { ...(resolvedProfile || {}), status: rData.status };
             }
           }
 
@@ -181,6 +212,8 @@ export default function VendorLoginPage() {
       msg = msg.replace(/^API request failed \[[^\]]+\]:\s*/, '');
       if (msg.includes('Invalid login credentials')) {
         msg = 'Invalid email or password. If you recently registered, please wait for admin approval.';
+      } else if (msg.toLowerCase().includes('email not confirmed')) {
+        msg = 'Please confirm your email address via the verification link in your inbox, then sign in again.';
       }
       setError(msg);
     } finally {

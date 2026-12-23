@@ -95,14 +95,16 @@ export async function POST(request: NextRequest) {
         }, { status: 403 });
       }
 
-      await supabaseAdmin.from('profiles').upsert({
+      const { error: profileErr } = await supabaseAdmin.from('profiles').upsert({
         id: authUser.id,
         email: verifiedEmail,
         full_name: vendor.brand_name || vendor.business_name || 'Vendor Partner',
         phone: vendor.primary_phone || '',
-        role: 'VENDOR',
         updated_at: new Date().toISOString(),
-      });
+      }, { onConflict: 'id' });
+      if (profileErr) {
+        console.error('[Auth Resolve] profiles upsert error:', profileErr.message);
+      }
 
       const { data: members } = await supabaseAdmin
         .from('vendor_members')
