@@ -10,6 +10,8 @@ import {
   unwrapProfile,
   getShopName,
   getContactPersonName,
+  getVendorAvatarUrl,
+  getStoreInitials,
   mergeVendorProfile,
   loadStoredVendorProfile,
   persistVendorProfilePatch,
@@ -76,7 +78,7 @@ export default function EditProfilePage() {
           bankAccountMasked: merged?.bank_account_number_masked || '',
           bankIfscCode: merged?.bank_ifsc_code || '',
           operatingHours: merged?.operatingHours || '09:00 AM - 09:00 PM (Mon - Sat)',
-          avatarUrl: merged?.avatarUrl || merged?.logo_url || merged?.logoUrl || '/images/store_logo.png',
+          avatarUrl: getVendorAvatarUrl(merged),
         });
       } catch (err: any) {
         setError(err.message || 'Failed to load profile');
@@ -139,10 +141,14 @@ export default function EditProfilePage() {
       bank_ifsc_code: form.bankIfscCode.trim() ? form.bankIfscCode.trim().toUpperCase() : undefined,
       ...(form.bankAccountNumber.trim() ? { bank_account_number: form.bankAccountNumber.trim() } : {}),
       operatingHours: form.operatingHours.trim(),
-      logo_url: form.avatarUrl,
-      avatarUrl: form.avatarUrl,
-      logoUrl: form.avatarUrl,
-      avatar_url: form.avatarUrl,
+      ...(form.avatarUrl
+        ? {
+            logo_url: form.avatarUrl,
+            avatarUrl: form.avatarUrl,
+            logoUrl: form.avatarUrl,
+            avatar_url: form.avatarUrl,
+          }
+        : {}),
     };
 
     // Never persist raw bank account number into localStorage
@@ -196,8 +202,14 @@ export default function EditProfilePage() {
       <form onSubmit={handleSave} className="royal-card" style={{ padding: '28px', display: 'flex', flexDirection: 'column', gap: '20px' }}>
         {/* Photo Upload Row */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '20px', paddingBottom: '16px', borderBottom: '1px solid var(--royal-border)' }}>
-          <div style={{ width: '72px', height: '72px', borderRadius: '50%', overflow: 'hidden', position: 'relative', border: '3px solid var(--royal-cream)', boxShadow: '0 4px 12px rgba(0,0,0,0.1)', flexShrink: 0 }}>
-            <img src={form.avatarUrl || '/images/store_logo.png'} alt="Store Logo" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+          <div style={{ width: '72px', height: '72px', borderRadius: '50%', overflow: 'hidden', position: 'relative', border: '3px solid var(--royal-cream)', boxShadow: '0 4px 12px rgba(0,0,0,0.1)', flexShrink: 0, background: '#5C1217' }}>
+            {form.avatarUrl ? (
+              <img src={form.avatarUrl} alt="Store Logo" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+            ) : (
+              <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#FAF3D6', fontWeight: 800, fontSize: '22px' }}>
+                {getStoreInitials({ shopName: form.shopName, ownerName: form.ownerName, email: form.email })}
+              </div>
+            )}
           </div>
           <div>
             <label style={{ ...labelStyle, display: 'block', marginBottom: '6px' }}>Store Profile Photo / Logo</label>

@@ -12,6 +12,9 @@ import {
   unwrapProfile,
   getShopName,
   getContactPersonName,
+  getVendorAvatarUrl,
+  getVendorBannerUrl,
+  getStoreInitials,
   mergeVendorProfile,
   loadStoredVendorProfile,
 } from '../../lib/profile';
@@ -202,21 +205,45 @@ export default function ProfilePage() {
         position: 'relative', 
         borderRadius: '24px 24px 0 0',
         overflow: 'hidden',
-        boxShadow: '0 4px 20px rgba(0,0,0,0.05)'
+        boxShadow: '0 4px 20px rgba(0,0,0,0.05)',
+        background: 'linear-gradient(135deg, #3A0A10 0%, #5C1217 55%, #8C6226 100%)',
       }}>
-        <div style={{
-          position: 'absolute',
-          top: 0, left: 0, right: 0, bottom: 0,
-          background: 'linear-gradient(135deg, var(--royal-maroon) 0%, #3B4623 100%)',
-          opacity: 0.7,
-          zIndex: 1
-        }} />
-        <Image 
-          src={profile?.bannerUrl || profile?.banner_url || profile?.coverUrl || "/images/besan_ladoo.png"} 
-          alt="Cover Image" 
-          fill 
-          style={{ objectFit: 'cover' }} 
-        />
+        {getVendorBannerUrl(profile) ? (
+          <>
+            <div style={{
+              position: 'absolute',
+              top: 0, left: 0, right: 0, bottom: 0,
+              background: 'linear-gradient(135deg, rgba(58,10,16,0.45) 0%, rgba(92,18,23,0.35) 100%)',
+              zIndex: 1
+            }} />
+            <Image 
+              src={getVendorBannerUrl(profile)} 
+              alt="Cover Image" 
+              fill 
+              style={{ objectFit: 'cover' }} 
+            />
+          </>
+        ) : (
+          <div style={{
+            position: 'absolute',
+            inset: 0,
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'center',
+            color: 'rgba(250, 243, 214, 0.72)',
+            zIndex: 1,
+            gap: '6px',
+            pointerEvents: 'none',
+          }}>
+            <span style={{ fontSize: '18px', fontWeight: 700, letterSpacing: '0.02em', color: '#FAF3D6' }}>
+              {getShopName(profile) || 'SwadDesh Artisan Store'}
+            </span>
+            <span style={{ fontSize: '12.5px', opacity: 0.85 }}>
+              Click &quot;Edit Cover&quot; to upload your store banner
+            </span>
+          </div>
+        )}
         
         <input 
           ref={coverInputRef}
@@ -288,12 +315,30 @@ export default function ProfilePage() {
               onChange={handleAvatarChange}
             />
 
-            <Image 
-              src={profile?.avatarUrl || profile?.logo_url || profile?.logoUrl || profile?.avatar_url || "/images/store_logo.png"} 
-              alt={getShopName(profile) || "Store Logo"} 
-              fill 
-              style={{ objectFit: 'cover' }} 
-            />
+            {getVendorAvatarUrl(profile) ? (
+              <Image 
+                src={getVendorAvatarUrl(profile)} 
+                alt={getShopName(profile) || "Store Logo"} 
+                fill 
+                style={{ objectFit: 'cover' }} 
+              />
+            ) : (
+              <div style={{
+                width: '100%',
+                height: '100%',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                background: 'linear-gradient(135deg, #5C1217 0%, #3A0A10 100%)',
+                color: '#FAF3D6',
+                fontSize: '38px',
+                fontWeight: 800,
+                letterSpacing: '0.04em',
+                paddingBottom: '14px',
+              }}>
+                {getStoreInitials(profile)}
+              </div>
+            )}
 
             <div style={{
               position: 'absolute',
@@ -328,10 +373,20 @@ export default function ProfilePage() {
           <div style={{ paddingBottom: '12px' }}>
             <h1 className="profile-title" style={{ margin: '0 0 4px', fontWeight: 800, color: 'var(--royal-text-dark)' }}>{getShopName(profile) || 'Store'}</h1>
             <div className="profile-stats">
-              <span style={{ fontSize: '14px', color: 'var(--royal-text-gray)', fontWeight: 500 }}>Vendor ID: <strong style={{ color: 'var(--royal-text-dark)' }}>VOR12345</strong></span>
-              <span style={{ fontSize: '14px', color: '#16a34a', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '4px', background: '#dcfce7', padding: '2px 8px', borderRadius: '12px' }}>
-                ⭐ 4.8 Rating
+              <span style={{ fontSize: '14px', color: 'var(--royal-text-gray)', fontWeight: 500 }}>
+                Vendor ID: <strong style={{ color: 'var(--royal-text-dark)', fontFamily: 'monospace' }}>
+                  {(profile?.id || profile?.vendor_id) ? String(profile.id || profile.vendor_id).slice(0, 8).toUpperCase() : '—'}
+                </strong>
               </span>
+              {Number(profile?.rating || profile?.average_rating) > 0 ? (
+                <span style={{ fontSize: '14px', color: '#16a34a', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '4px', background: '#dcfce7', padding: '2px 8px', borderRadius: '12px' }}>
+                  ⭐ {Number(profile.rating || profile.average_rating).toFixed(1)} Rating
+                </span>
+              ) : (
+                <span style={{ fontSize: '13px', color: '#5C1217', fontWeight: 600, background: '#FAF3E8', border: '1px solid #E5D5C5', padding: '2px 10px', borderRadius: '12px' }}>
+                  {profile?.status || 'Verified Partner'}
+                </span>
+              )}
             </div>
           </div>
         </div>

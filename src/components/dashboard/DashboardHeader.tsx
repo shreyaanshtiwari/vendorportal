@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { fetchApi } from '../../lib/api';
+import { getVendorAvatarUrl, getStoreInitials } from '../../lib/profile';
 import { Skeleton } from '../ui/Skeleton';
 
 const DashboardHeader = () => {
@@ -49,7 +50,7 @@ const DashboardHeader = () => {
 
   const shopName = profile?.shopName || profile?.ownerName || 'My Store';
   const displayId = profile?.email || profile?.phone || 'Vendor Partner';
-  const avatarUrl = profile?.avatarUrl || profile?.logo_url || profile?.logoUrl || profile?.avatar_url || "https://images.unsplash.com/photo-1595152772835-219674b2a8a6?ixlib=rb-4.0.3&auto=format&fit=crop&w=140&q=80";
+  const avatarUrl = getVendorAvatarUrl(profile);
 
   return (
     <div className="dashboard-header">
@@ -93,13 +94,33 @@ const DashboardHeader = () => {
         <Link href="/profile" className="profile-info" style={{ textDecoration: 'none', display: 'flex', alignItems: 'center', gap: '12px' }}>
           {isLoading ? (
             <Skeleton width="48px" height="48px" borderRadius="50%" />
-          ) : (
+          ) : avatarUrl ? (
             <img 
               src={avatarUrl} 
               alt={shopName} 
               className="profile-img"
               style={{ width: '48px', height: '48px', borderRadius: '50%', objectFit: 'cover', border: '2px solid var(--royal-gold)' }}
             />
+          ) : (
+            <div
+              className="profile-img"
+              style={{
+                width: '48px',
+                height: '48px',
+                borderRadius: '50%',
+                background: '#5C1217',
+                color: '#FAF3D6',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                fontWeight: 800,
+                fontSize: '16px',
+                border: '2px solid var(--royal-gold)',
+                flexShrink: 0,
+              }}
+            >
+              {getStoreInitials(profile)}
+            </div>
           )}
 
           <div className="profile-details" style={{ display: 'flex', flexDirection: 'column', gap: '2px', minWidth: '100px' }}>
