@@ -133,7 +133,6 @@ export default function EditProfilePage() {
       ownerName: form.ownerName.trim(),
       contactPerson: form.ownerName.trim(),
       phone: form.phone.trim(),
-      email: form.email.trim(),
       address: form.address.trim(),
       panGst: form.panGst.trim(),
       fssai_license_number: form.fssaiLicenseNumber.trim(),
@@ -259,9 +258,24 @@ export default function EditProfilePage() {
           <input value={form.phone} onChange={set('phone')} type="tel" style={inputStyle} />
         </Field>
 
-        <Field label="Email Address" icon={<Mail size={18} color="var(--royal-text-gray)" />}>
-          <input value={form.email} onChange={set('email')} type="email" style={inputStyle} />
+        <Field label="Email Address (Registered — Locked)" icon={<Mail size={18} color="var(--royal-text-gray)" />}>
+          <input
+            value={form.email}
+            readOnly
+            disabled
+            type="email"
+            title="Login email cannot be changed from store settings"
+            style={{
+              ...inputStyle,
+              background: '#f4efe6',
+              color: '#6b7280',
+              cursor: 'not-allowed',
+            }}
+          />
         </Field>
+        <p style={{ margin: '-12px 0 0', fontSize: '12px', color: '#6E5A53' }}>
+          Registered login email is linked to your SwadDesh Auth account and cannot be edited here.
+        </p>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
           <label style={labelStyle}>Registered Address</label>
