@@ -1,11 +1,11 @@
 "use client";
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
-import { ArrowUp, Loader2 } from 'lucide-react';
+import { ArrowUp } from 'lucide-react';
 import { fetchApi } from '../../lib/api';
-import { Skeleton } from '../ui/Skeleton';
+import { Skeleton, CloudReconnectState } from '../ui/Skeleton';
 
 const BusinessOverview = () => {
   const [range, setRange] = useState<'this_month' | 'last_month' | 'this_year'>('this_month');
@@ -14,28 +14,29 @@ const BusinessOverview = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState('');
 
-  useEffect(() => {
-    let active = true;
-    const loadData = async () => {
-      setIsLoading(true);
-      setError('');
-      try {
-        const [chartData, statsData] = await Promise.all([
-          fetchApi(`/vendor/analytics/chart?range=${range}`),
-          fetchApi(`/vendor/analytics/stats?range=${range}`)
-        ]);
-        if (!active) return;
-        setData(chartData || []);
-        setStats(statsData || { totalSales: 0 });
-      } catch (err: any) {
-        if (active) setError(err.message || 'Failed to load business overview.');
-      } finally {
-        if (active) setIsLoading(false);
-      }
-    };
-    loadData();
-    return () => { active = false; };
+  const loadData = useCallback(async () => {
+    setIsLoading(true);
+    setError('');
+    try {
+      const [chartData, statsData] = await Promise.all([
+        fetchApi(`/vendor/analytics/chart?range=${range}`),
+        fetchApi(`/vendor/analytics/stats?range=${range}`)
+      ]);
+      setData(chartData || []);
+      setStats(statsData || { totalSales: 0 });
+    } catch (err: any) {
+      setError(err.message || 'Server is waking up. Please retry.');
+    } finally {
+      setIsLoading(false);
+    }
   }, [range]);
+
+  useEffect(() => {
+    loadData();
+    const handleAwake = () => loadData();
+    window.addEventListener('server-awake', handleAwake);
+    return () => window.removeEventListener('server-awake', handleAwake);
+  }, [loadData]);
 
   const growthLabel = typeof stats?.growthPct === 'number'
     ? `${stats.growthPct >= 0 ? '+' : ''}${stats.growthPct}% vs prior period`
@@ -65,8 +66,8 @@ const BusinessOverview = () => {
       )}
 
       {error && !isLoading && (
-        <div style={{ padding: '12px', background: '#fee2e2', color: '#b91c1c', borderRadius: '8px', marginTop: '16px', fontSize: '13px' }}>
-          {error}
+        <div style={{ marginTop: '16px' }}>
+          <CloudReconnectState message={error} onRetry={loadData} />
         </div>
       )}
 

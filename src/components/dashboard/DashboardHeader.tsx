@@ -1,62 +1,77 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { fetchApi } from '../../lib/api';
-import { getVendorAvatarUrl, getStoreInitials } from '../../lib/profile';
+import {
+  unwrapProfile,
+  mergeVendorProfile,
+  loadStoredVendorProfile,
+  getShopName,
+  getContactPersonName,
+  getVendorAvatarUrl,
+  getStoreInitials,
+} from '../../lib/profile';
 import { Skeleton } from '../ui/Skeleton';
 
 const DashboardHeader = () => {
-  const [profile, setProfile] = useState<any>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const [profile, setProfile] = useState<any>(() => loadStoredVendorProfile());
+  const [isLoading, setIsLoading] = useState(() => Object.keys(loadStoredVendorProfile()).length === 0);
 
   const [unreadCount, setUnreadCount] = useState(0);
 
-  useEffect(() => {
-    const loadProfile = async () => {
-      try {
-        const data = await fetchApi('/vendor/profile');
-        if (data) {
-          setProfile(data);
-        }
-      } catch (err) {
-        console.error('Failed to load profile in header:', err);
-      } finally {
-        setIsLoading(false);
+  const loadProfile = useCallback(async () => {
+    try {
+      const data = await fetchApi('/vendor/profile');
+      if (data) {
+        setProfile(mergeVendorProfile(unwrapProfile(data), loadStoredVendorProfile()));
       }
-    };
+    } catch (err) {
+      console.error('Failed to load profile in header:', err);
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
 
-    const loadUnreadCount = async () => {
-      try {
-        const notifData = await fetchApi('/vendor/notifications');
-        const list = Array.isArray(notifData) ? notifData : (notifData?.notifications || []);
-        const unread = list.filter((n: any) => !n.is_read).length;
-        setUnreadCount(unread);
-      } catch {}
-    };
+  const loadUnreadCount = useCallback(async () => {
+    try {
+      const notifData = await fetchApi('/vendor/notifications');
+      const list = Array.isArray(notifData) ? notifData : (notifData?.notifications || []);
+      const unread = list.filter((n: any) => !n.is_read).length;
+      setUnreadCount(unread);
+    } catch {}
+  }, []);
 
+  useEffect(() => {
     loadProfile();
     loadUnreadCount();
 
     const handleUpdate = () => loadUnreadCount();
+    const handleAwake = () => {
+      loadProfile();
+      loadUnreadCount();
+    };
     window.addEventListener('vendor-notifications-updated', handleUpdate);
-    const interval = setInterval(loadUnreadCount, 30000);
+    window.addEventListener('server-awake', handleAwake);
+    const interval = setInterval(loadUnreadCount, 60000);
 
     return () => {
       window.removeEventListener('vendor-notifications-updated', handleUpdate);
+      window.removeEventListener('server-awake', handleAwake);
       clearInterval(interval);
     };
-  }, []);
+  }, [loadProfile, loadUnreadCount]);
 
-  const shopName = profile?.shopName || profile?.ownerName || 'My Store';
-  const displayId = profile?.email || profile?.phone || 'Vendor Partner';
+  const shopName = getShopName(profile) || 'My Store';
+  const greetingName = getContactPersonName(profile) || shopName || 'Vendor';
+  const displayId = profile?.primary_email || profile?.email || profile?.primary_phone || profile?.phone || 'Vendor Partner';
   const avatarUrl = getVendorAvatarUrl(profile);
 
   return (
     <div className="dashboard-header">
       <div className="welcome-text">
         <h1 style={{ color: 'var(--royal-text-dark)', fontWeight: 800, display: 'flex', alignItems: 'center', gap: '8px' }}>
-          Namaste, {isLoading ? <Skeleton width="120px" height="32px" borderRadius="6px" /> : (profile?.ownerName || 'Vendor')}! 👏
+          Namaste, {isLoading ? <Skeleton width="120px" height="32px" borderRadius="6px" /> : greetingName}! 👏
         </h1>
         <p>Manage your products, orders and grow your business with us.</p>
       </div>

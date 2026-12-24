@@ -1,30 +1,34 @@
 "use client";
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { fetchApi } from '../../lib/api';
-import { Skeleton } from '../ui/Skeleton';
+import { Skeleton, CloudReconnectState } from '../ui/Skeleton';
 
 const RecentOrders = () => {
   const [orders, setOrders] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState('');
 
-  useEffect(() => {
-    const loadOrders = async () => {
-      try {
-        const data = await fetchApi('/vendor/orders');
-        // Only show up to 5 recent orders on the dashboard
-        setOrders((data || []).slice(0, 5));
-      } catch (err: any) {
-        setError(err.message || 'Failed to load orders.');
-      } finally {
-        setIsLoading(false);
-      }
-    };
-
-    loadOrders();
+  const loadOrders = useCallback(async () => {
+    setIsLoading(true);
+    setError('');
+    try {
+      const data = await fetchApi('/vendor/orders');
+      setOrders((data || []).slice(0, 5));
+    } catch (err: any) {
+      setError(err.message || 'Server is waking up. Please retry.');
+    } finally {
+      setIsLoading(false);
+    }
   }, []);
+
+  useEffect(() => {
+    loadOrders();
+    const handleAwake = () => loadOrders();
+    window.addEventListener('server-awake', handleAwake);
+    return () => window.removeEventListener('server-awake', handleAwake);
+  }, [loadOrders]);
 
   return (
     <div className="royal-card recent-orders-section">
@@ -47,9 +51,7 @@ const RecentOrders = () => {
       )}
 
       {error && !isLoading && (
-        <div style={{ padding: '12px', background: '#fee2e2', color: '#b91c1c', borderRadius: '8px', fontSize: '13px' }}>
-          {error}
-        </div>
+        <CloudReconnectState message={error} onRetry={loadOrders} />
       )}
 
       {!isLoading && !error && (

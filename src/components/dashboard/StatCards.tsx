@@ -1,34 +1,40 @@
 "use client";
 
-import React, { useState, useEffect } from 'react';
-import { ShoppingBag, DollarSign, PackageOpen, Wallet, ArrowUp, Loader2 } from 'lucide-react';
+import React, { useState, useEffect, useCallback } from 'react';
+import { ShoppingBag, DollarSign, PackageOpen, Wallet, ArrowUp } from 'lucide-react';
 import { fetchApi } from '../../lib/api';
 
-import { Skeleton } from '../ui/Skeleton';
+import { Skeleton, CloudReconnectState } from '../ui/Skeleton';
 
 const StatCards = () => {
   const [stats, setStats] = useState<any>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState('');
 
-  useEffect(() => {
-    const loadStats = async () => {
-      try {
-        const data = await fetchApi('/vendor/stats');
-        setStats(data || {
-          totalOrders: 0,
-          totalSales: 0,
-          pendingOrders: 0,
-          availableBalance: 0
-        });
-      } catch (err: any) {
-        setError(err.message || 'Failed to load stats');
-      } finally {
-        setIsLoading(false);
-      }
-    };
-    loadStats();
+  const loadStats = useCallback(async () => {
+    setIsLoading(true);
+    setError('');
+    try {
+      const data = await fetchApi('/vendor/stats');
+      setStats(data || {
+        totalOrders: 0,
+        totalSales: 0,
+        pendingOrders: 0,
+        availableBalance: 0
+      });
+    } catch (err: any) {
+      setError(err.message || 'Server is waking up. Please retry.');
+    } finally {
+      setIsLoading(false);
+    }
   }, []);
+
+  useEffect(() => {
+    loadStats();
+    const handleAwake = () => loadStats();
+    window.addEventListener('server-awake', handleAwake);
+    return () => window.removeEventListener('server-awake', handleAwake);
+  }, [loadStats]);
 
   if (isLoading) {
     return (
@@ -49,10 +55,8 @@ const StatCards = () => {
 
   if (error) {
     return (
-      <div className="stats-container" style={{ width: '100%' }}>
-        <div style={{ padding: '20px', background: '#fee2e2', color: '#b91c1c', borderRadius: '12px', width: '100%' }}>
-          {error}
-        </div>
+      <div className="stats-container" style={{ width: '100%', gridTemplateColumns: '1fr' }}>
+        <CloudReconnectState message={error} onRetry={loadStats} />
       </div>
     );
   }

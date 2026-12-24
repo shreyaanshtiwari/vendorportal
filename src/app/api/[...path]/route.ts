@@ -45,7 +45,7 @@ async function handleProxy(request: NextRequest) {
         }
     }
 
-    const maxRetries = (method === 'GET' || method === 'HEAD') ? 2 : 1;
+    const maxRetries = (method === 'GET' || method === 'HEAD') ? 1 : 0;
     let lastError: any = null;
 
     for (let attempt = 0; attempt <= maxRetries; attempt++) {
@@ -54,7 +54,7 @@ async function handleProxy(request: NextRequest) {
                 method,
                 headers,
                 redirect: 'manual',
-                signal: AbortSignal.timeout(45000),
+                signal: AbortSignal.timeout(25000),
             };
             if (bodyData) {
                 fetchOptions.body = bodyData;
@@ -63,10 +63,9 @@ async function handleProxy(request: NextRequest) {
 
             const backendResponse = await fetch(targetUrl, fetchOptions);
 
-            // If Render is cold-starting, it may return 502 or 503 briefly; wait and retry
+            // Retry only once on transient gateway boot status; never amplify 429 inside the edge proxy
             if ((backendResponse.status === 502 || backendResponse.status === 503 || backendResponse.status === 504) && attempt < maxRetries) {
-                console.warn(`[API_PROXY_RETRY] ${method} ${targetUrl} returned ${backendResponse.status}. Retrying in 1.5s (attempt ${attempt + 1}/${maxRetries})...`);
-                await new Promise(r => setTimeout(r, 1500));
+                await new Promise(r => setTimeout(r, 800));
                 continue;
             }
 

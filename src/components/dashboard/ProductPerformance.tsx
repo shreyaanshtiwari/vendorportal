@@ -1,27 +1,33 @@
 "use client";
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { fetchApi } from '../../lib/api';
-import { Skeleton } from '../ui/Skeleton';
+import { Skeleton, CloudReconnectState } from '../ui/Skeleton';
 
 const ProductPerformance = () => {
   const [products, setProducts] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState('');
 
-  useEffect(() => {
-    const loadPerformance = async () => {
-      try {
-        const data = await fetchApi('/vendor/analytics/products');
-        setProducts(data || []);
-      } catch (err: any) {
-        setError(err.message || 'Failed to load product performance.');
-      } finally {
-        setIsLoading(false);
-      }
-    };
-    loadPerformance();
+  const loadPerformance = useCallback(async () => {
+    setIsLoading(true);
+    setError('');
+    try {
+      const data = await fetchApi('/vendor/analytics/products');
+      setProducts(data || []);
+    } catch (err: any) {
+      setError(err.message || 'Server is waking up. Please retry.');
+    } finally {
+      setIsLoading(false);
+    }
   }, []);
+
+  useEffect(() => {
+    loadPerformance();
+    const handleAwake = () => loadPerformance();
+    window.addEventListener('server-awake', handleAwake);
+    return () => window.removeEventListener('server-awake', handleAwake);
+  }, [loadPerformance]);
 
   return (
     <div className="royal-card product-performance-section">
@@ -49,9 +55,7 @@ const ProductPerformance = () => {
       )}
 
       {error && !isLoading && (
-        <div style={{ padding: '12px', background: '#fee2e2', color: '#b91c1c', borderRadius: '8px', fontSize: '13px' }}>
-          {error}
-        </div>
+        <CloudReconnectState message={error} onRetry={loadPerformance} />
       )}
 
       {!isLoading && !error && (
