@@ -1,6 +1,7 @@
 "use client";
 
 import React from 'react';
+import Link from 'next/link';
 import DashboardHeader from '../components/dashboard/DashboardHeader';
 import StatCards from '../components/dashboard/StatCards';
 import RecentOrders from '../components/dashboard/RecentOrders';
@@ -25,7 +26,7 @@ const Dashboard = () => {
           <div className="grow-content">
             <h3>Grow with SwadDesh</h3>
             <p>Maintain quality, get good ratings and increase your sales.</p>
-            <button className="learn-more-btn">Learn More</button>
+            <Link href="/analytics" className="learn-more-btn" style={{ textDecoration: 'none', display: 'inline-block' }}>View Analytics</Link>
           </div>
           <img src="https://images.unsplash.com/photo-1601050690597-df0568f70950?auto=format&fit=crop&q=80&w=200" alt="Grow your business" className="grow-img" />
         </div>

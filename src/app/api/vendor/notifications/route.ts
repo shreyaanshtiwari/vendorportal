@@ -116,10 +116,17 @@ export async function GET(request: NextRequest) {
 
         const filtered = allNotifs
             .filter((n) => !n.vendor_id || n.vendor_id === vendorId)
-            .map((n) => ({
-                ...n,
-                time: n.time && n.time !== 'Recently' && n.time !== 'Just now' ? n.time : formatRelativeTime(n.created_at)
-            }));
+            .map((n: any) => {
+                const readBy = Array.isArray(n.read_by_vendors) ? n.read_by_vendors : [];
+                const isReadForVendor = !n.vendor_id
+                    ? readBy.includes(vendorId) || Boolean(n.is_read)
+                    : Boolean(n.is_read);
+                return {
+                    ...n,
+                    is_read: isReadForVendor,
+                    time: n.time && n.time !== 'Recently' && n.time !== 'Just now' ? n.time : formatRelativeTime(n.created_at)
+                };
+            });
 
         const unreadCount = filtered.filter((n) => !n.is_read).length;
 
@@ -159,11 +166,16 @@ export async function PATCH(request: NextRequest) {
         const rows = await res.json();
         let allNotifs: VendorNotification[] = rows[0]?.published_config?.notifications || [];
 
-        allNotifs = allNotifs.map((n) => {
+        allNotifs = allNotifs.map((n: any) => {
             const belongsToVendor = !n.vendor_id || n.vendor_id === vendorId;
             if (!belongsToVendor) return n;
 
             if (markAllRead || (notifId && n.id === notifId)) {
+                if (!n.vendor_id) {
+                    const prev = Array.isArray(n.read_by_vendors) ? n.read_by_vendors : [];
+                    const read_by_vendors = prev.includes(vendorId) ? prev : [...prev, vendorId];
+                    return { ...n, read_by_vendors };
+                }
                 return { ...n, is_read: true };
             }
             return n;

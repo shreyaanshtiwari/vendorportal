@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useCallback } from 'react';
+import Link from 'next/link';
 import { fetchApi } from '../../lib/api';
 import { Skeleton, CloudReconnectState } from '../ui/Skeleton';
 
@@ -33,7 +34,7 @@ const ProductPerformance = () => {
     <div className="royal-card product-performance-section">
       <div className="section-header">
         <h3>Product Performance (Top 4)</h3>
-        <a href="#" className="view-all">View All Products</a>
+        <Link href="/products" className="view-all">View All Products</Link>
       </div>
 
       {isLoading && (

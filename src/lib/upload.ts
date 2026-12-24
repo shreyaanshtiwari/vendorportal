@@ -86,21 +86,7 @@ export async function uploadVendorImage({
       }
     }
 
-    // 7. Update current authenticated user profile avatar if available
-    try {
-      const { data: { session } } = await supabase.auth.getSession();
-      if (session?.user?.id && type === 'avatar') {
-        await supabase
-          .from('profiles')
-          .update({
-            avatar_url: publicUrl,
-            updated_at: new Date().toISOString(),
-          })
-          .eq('id', session.user.id);
-      }
-    } catch (e) {
-      console.warn('[DB Note] profiles sync warning:', e);
-    }
+    // Note: Keep store logo uploads isolated to public.vendors (do not overwrite personal user profiles.avatar_url)
 
     // 8. Synchronize with backend API (/vendor/profile)
     try {

@@ -37,6 +37,7 @@ const VendorLayout: React.FC<VendorLayoutProps> = ({ children }) => {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isAuthenticated, setIsAuthenticated] = useState<boolean | null>(null);
   const [unreadCount, setUnreadCount] = useState(0);
+  const [memberRole, setMemberRole] = useState<string>('OWNER');
   const pathname = usePathname();
   const router = useRouter();
   
@@ -80,6 +81,12 @@ const VendorLayout: React.FC<VendorLayoutProps> = ({ children }) => {
         }
         if (pathname === '/support') {
           return 'Support';
+        }
+        if (pathname === '/reviews') {
+          return 'Customer Reviews';
+        }
+        if (pathname === '/members') {
+          return 'Team & Members';
         }
         if (pathname === '/earnings/history') {
           return 'Payment History';
@@ -140,10 +147,58 @@ const VendorLayout: React.FC<VendorLayoutProps> = ({ children }) => {
 
         if (members && members.length > 0) {
           const vId = members[0].vendor_id;
-          localStorage.setItem('swaddesh_vendor_id', vId);
-          if (members[0].vendor) {
-            localStorage.setItem('vendor_profile', JSON.stringify(members[0].vendor));
+          const rawRole = String(members[0].member_role || 'STAFF').toUpperCase();
+          const joinedVendor: any = Array.isArray(members[0].vendor) ? members[0].vendor[0] : members[0].vendor;
+          const vendorStatus = joinedVendor?.status ? String(joinedVendor.status).toUpperCase() : '';
+
+          if (vendorStatus && vendorStatus !== 'ACTIVE') {
+            await supabase.auth.signOut();
+            localStorage.removeItem('vendor_token');
+            localStorage.removeItem('swaddesh_vendor_id');
+            localStorage.removeItem('vendor_profile');
+            localStorage.removeItem('swaddesh_vendor_role');
+            setIsAuthenticated(false);
+            router.push('/login');
+            return;
           }
+
+          // If RLS hid the vendor record, verify store status strictly through backend /vendor/profile (403 on non-ACTIVE)
+          if (!joinedVendor) {
+            const profCheck = await fetchApi('/vendor/profile', {
+              headers: { Authorization: `Bearer ${session.access_token}` }
+            }).catch(() => null);
+            if (!isMounted) return;
+            if (!profCheck || String(profCheck.status || 'ACTIVE').toUpperCase() !== 'ACTIVE') {
+              await supabase.auth.signOut();
+              localStorage.removeItem('vendor_token');
+              localStorage.removeItem('swaddesh_vendor_id');
+              localStorage.removeItem('vendor_profile');
+              localStorage.removeItem('swaddesh_vendor_role');
+              setIsAuthenticated(false);
+              router.push('/login');
+              return;
+            }
+            localStorage.setItem('vendor_profile', JSON.stringify(profCheck));
+          } else {
+            localStorage.setItem('vendor_profile', JSON.stringify(joinedVendor));
+          }
+
+          localStorage.setItem('swaddesh_vendor_id', vId);
+          localStorage.setItem('swaddesh_vendor_role', rawRole);
+          setMemberRole(rawRole);
+
+          // Client RBAC route gate (mirrors VendorRoleGuard)
+          const managerOnlyRoutes = ['/earnings', '/analytics', '/products/add', '/members'];
+          const ownerOnlyRoutes = ['/profile/edit'];
+          if (rawRole === 'STAFF' && managerOnlyRoutes.some(r => pathname === r || pathname?.startsWith(r + '/'))) {
+            router.replace('/');
+            return;
+          }
+          if (rawRole !== 'OWNER' && ownerOnlyRoutes.some(r => pathname === r || pathname?.startsWith(r + '/'))) {
+            router.replace('/profile');
+            return;
+          }
+
           setIsAuthenticated(true);
         } else {
           // Backend profile check fallback
@@ -181,6 +236,18 @@ const VendorLayout: React.FC<VendorLayoutProps> = ({ children }) => {
 
     verifyVendorAccess();
 
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      if (nextSession?.access_token) {
+        localStorage.setItem('vendor_token', nextSession.access_token);
+      } else if (!isLoginPage && !isRegisterPage) {
+        localStorage.removeItem('vendor_token');
+        localStorage.removeItem('swaddesh_vendor_id');
+        localStorage.removeItem('vendor_profile');
+        localStorage.removeItem('swaddesh_vendor_role');
+        router.push('/login');
+      }
+    });
+
     const loadUnreadCount = async () => {
       try {
         const notifData = await fetchApi('/vendor/notifications');
@@ -196,6 +263,7 @@ const VendorLayout: React.FC<VendorLayoutProps> = ({ children }) => {
 
     return () => {
       isMounted = false;
+      subscription?.unsubscribe();
       window.removeEventListener('vendor-notifications-updated', handleUpdate);
     };
   }, [pathname, router]);
@@ -308,22 +376,28 @@ const VendorLayout: React.FC<VendorLayoutProps> = ({ children }) => {
             Orders
           </Link>
 
-          <Link href="/earnings" className={`nav-item ${pathname === '/earnings' ? 'active' : ''}`}>
-            <Wallet size={20} />
-            Payouts & Earnings
-          </Link>
-          <Link href="/analytics" className={`nav-item ${pathname === '/analytics' ? 'active' : ''}`}>
-            <BarChart2 size={20} />
-            Analytics
-          </Link>
+          {memberRole !== 'STAFF' && (
+            <>
+              <Link href="/earnings" className={`nav-item ${pathname === '/earnings' ? 'active' : ''}`}>
+                <Wallet size={20} />
+                Payouts & Earnings
+              </Link>
+              <Link href="/analytics" className={`nav-item ${pathname === '/analytics' ? 'active' : ''}`}>
+                <BarChart2 size={20} />
+                Analytics
+              </Link>
+            </>
+          )}
           <Link href="/reviews" className={`nav-item ${pathname === '/reviews' ? 'active' : ''}`}>
             <Star size={20} />
             Reviews
           </Link>
-          <Link href="/members" className={`nav-item ${pathname === '/members' ? 'active' : ''}`}>
-            <Users size={20} />
-            Team &amp; Members
-          </Link>
+          {memberRole !== 'STAFF' && (
+            <Link href="/members" className={`nav-item ${pathname === '/members' ? 'active' : ''}`}>
+              <Users size={20} />
+              Team &amp; Members
+            </Link>
+          )}
           <Link href="/profile" className={`nav-item ${pathname?.startsWith('/profile') ? 'active' : ''}`}>
             <Store size={20} />
             Store Profile

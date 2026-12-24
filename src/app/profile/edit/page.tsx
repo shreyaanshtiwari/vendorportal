@@ -70,8 +70,8 @@ export default function EditProfilePage() {
           ownerName: getContactPersonName(merged) || '',
           phone: merged?.phone || '',
           email: merged?.email || '',
-          address: merged?.address || '',
-          panGst: merged?.panGst || '',
+          address: merged?.pickup_street_address || merged?.address || '',
+          panGst: merged?.gst_number || merged?.pan_gst || merged?.panGst || '',
           fssaiLicenseNumber: merged?.fssai_license_number || merged?.fssaiLicenseNumber || '',
           bankAccountName: merged?.bank_account_name || '',
           bankAccountNumber: '',
@@ -128,23 +128,21 @@ export default function EditProfilePage() {
     setError('');
 
     const payload = {
-      shopName: form.shopName.trim(),
-      storeName: form.shopName.trim(),
-      ownerName: form.ownerName.trim(),
-      contactPerson: form.ownerName.trim(),
+      brand_name: form.shopName.trim(),
+      shop_name: form.shopName.trim(),
+      owner_name: form.ownerName.trim(),
+      primary_phone: form.phone.trim(),
       phone: form.phone.trim(),
-      address: form.address.trim(),
-      panGst: form.panGst.trim(),
+      pickup_street_address: form.address.trim(),
+      gst_number: form.panGst.trim(),
+      pan_gst: form.panGst.trim(),
       fssai_license_number: form.fssaiLicenseNumber.trim(),
       bank_account_name: form.bankAccountName.trim() || undefined,
       bank_ifsc_code: form.bankIfscCode.trim() ? form.bankIfscCode.trim().toUpperCase() : undefined,
       ...(form.bankAccountNumber.trim() ? { bank_account_number: form.bankAccountNumber.trim() } : {}),
-      operatingHours: form.operatingHours.trim(),
       ...(form.avatarUrl
         ? {
             logo_url: form.avatarUrl,
-            avatarUrl: form.avatarUrl,
-            logoUrl: form.avatarUrl,
             avatar_url: form.avatarUrl,
           }
         : {}),
@@ -154,23 +152,14 @@ export default function EditProfilePage() {
     const { bank_account_number: _omitRawBank, ...safeLocalPatch } = payload as any;
 
     try {
-      try {
-        await fetchApi('/vendor/profile', {
-          method: 'PUT',
-          body: JSON.stringify(payload),
-        });
-      } catch {
-        await fetchApi('/vendor/profile', {
-          method: 'PATCH',
-          body: JSON.stringify(payload),
-        });
-      }
+      await fetchApi('/vendor/profile', {
+        method: 'PUT',
+        body: JSON.stringify(payload),
+      });
       persistVendorProfilePatch(safeLocalPatch);
       router.push('/profile');
     } catch (err: any) {
-      persistVendorProfilePatch(safeLocalPatch);
-      setError(err.message || 'Could not update on server. Changes are saved on this device.');
-      setTimeout(() => router.push('/profile'), 1200);
+      setError(err.message || 'Failed to save store profile. Only Store Owners can update store profile details.');
     } finally {
       setIsSaving(false);
     }

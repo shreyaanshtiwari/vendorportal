@@ -482,7 +482,7 @@ export default function ProfilePage() {
                 <label style={{ fontSize: '13px', fontWeight: 600, color: 'var(--royal-text-gray)' }}>GSTIN</label>
                 <div style={{ display: 'flex', alignItems: 'center', background: 'rgba(0,0,0,0.02)', padding: '14px 16px', borderRadius: '12px', border: '1px solid var(--royal-border)' }}>
                   <Briefcase size={18} color="var(--royal-text-gray)" style={{ marginRight: '8px' }} />
-                  <span style={{ flex: 1, fontSize: '14px', color: 'var(--royal-text-dark)', fontWeight: 500 }}>{profile?.panGst || '-'}</span>
+                  <span style={{ flex: 1, fontSize: '14px', color: 'var(--royal-text-dark)', fontWeight: 500 }}>{profile?.gst_number || profile?.pan_gst || profile?.panGst || '-'}</span>
                 </div>
               </div>
               <div style={{ flex: 1, minWidth: '200px', display: 'flex', flexDirection: 'column', gap: '8px' }}>

@@ -16,6 +16,7 @@ export default function ReviewsPage() {
   const [replyDraft, setReplyDraft] = useState('');
   const [replyError, setReplyError] = useState('');
   const [submittingReply, setSubmittingReply] = useState(false);
+  const canReplyReviews = typeof window === 'undefined' ? true : (localStorage.getItem('swaddesh_vendor_role') || 'OWNER').toUpperCase() !== 'STAFF';
 
   const loadReviews = async () => {
     try {
@@ -122,17 +123,17 @@ export default function ReviewsPage() {
           <div className="royal-card" style={{ padding: '24px', marginBottom: '24px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '20px' }}>
               <div>
-                <h2 style={{ fontSize: '48px', fontWeight: 700, margin: 0, color: 'var(--royal-text-dark)', lineHeight: 1 }}>{stats?.rating || '0.0'}</h2>
+                <h2 style={{ fontSize: '48px', fontWeight: 700, margin: 0, color: 'var(--royal-text-dark)', lineHeight: 1 }}>{Number(stats?.average_rating ?? stats?.rating ?? 0).toFixed(1)}</h2>
                 <div style={{ display: 'flex', gap: '4px', marginTop: '8px' }}>
                   {[1, 2, 3, 4, 5].map(star => (
-                    <Star key={star} size={18} fill={star <= Math.round(stats?.rating || 0) ? "var(--royal-gold)" : "none"} color={star <= Math.round(stats?.rating || 0) ? "var(--royal-gold)" : "#e2e8f0"} />
+                    <Star key={star} size={18} fill={star <= Math.round(stats?.average_rating ?? stats?.rating ?? 0) ? "var(--royal-gold)" : "none"} color={star <= Math.round(stats?.average_rating ?? stats?.rating ?? 0) ? "var(--royal-gold)" : "#e2e8f0"} />
                   ))}
                 </div>
               </div>
               <div style={{ width: '1px', height: '60px', background: 'var(--royal-border)' }} />
               <div>
-                <h3 style={{ fontSize: '16px', fontWeight: 700, margin: '0 0 4px', color: 'var(--royal-text-dark)' }}>Excellent Store Rating</h3>
-                <p style={{ fontSize: '13px', margin: 0, color: 'var(--royal-text-gray)' }}>Based on {stats?.total || 0} total reviews this month.</p>
+                <h3 style={{ fontSize: '16px', fontWeight: 700, margin: '0 0 4px', color: 'var(--royal-text-dark)' }}>Store Rating</h3>
+                <p style={{ fontSize: '13px', margin: 0, color: 'var(--royal-text-gray)' }}>Based on {stats?.total_reviews ?? stats?.total ?? 0} total reviews.</p>
               </div>
             </div>
           </div>
@@ -178,8 +179,8 @@ export default function ReviewsPage() {
               {/* Header: Name, Date, Rating */}
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                 <div>
-                  <h4 style={{ margin: '0 0 4px', fontSize: '15px', fontWeight: 700, color: 'var(--royal-text-dark)' }}>{review.customer}</h4>
-                  <p style={{ margin: 0, fontSize: '12px', color: 'var(--royal-text-gray)' }}>{review.date}</p>
+                  <h4 style={{ margin: '0 0 4px', fontSize: '15px', fontWeight: 700, color: 'var(--royal-text-dark)' }}>{review.customer_name || review.customer || 'Verified Customer'}</h4>
+                  <p style={{ margin: 0, fontSize: '12px', color: 'var(--royal-text-gray)' }}>{review.created_at ? new Date(review.created_at).toLocaleDateString('en-IN') : (review.date || '')}</p>
                 </div>
                 <div style={{ display: 'flex', gap: '2px' }}>
                   {[1, 2, 3, 4, 5].map(star => (
@@ -203,7 +204,7 @@ export default function ReviewsPage() {
                   padding: '4px 8px', 
                   borderRadius: '6px' 
                 }}>
-                  Product: {review.product}
+                  Product: {review.product_name || review.product || 'Order Feedback'}
                 </span>
               </div>
 
@@ -260,7 +261,7 @@ export default function ReviewsPage() {
                   >
                     <CheckCircle2 size={16} /> Replied (Edit)
                   </button>
-                ) : (
+                ) : canReplyReviews ? (
                   <button
                     type="button"
                     onClick={() => { setReplyingId(review.id); setReplyDraft(''); setReplyError(''); }}
@@ -279,6 +280,8 @@ export default function ReviewsPage() {
                   }}>
                     <Reply size={14} /> Reply
                   </button>
+                ) : (
+                  <span style={{ fontSize: '12px', color: 'var(--royal-text-gray)' }}>Manager/Owner can reply</span>
                 )}
               </div>
 

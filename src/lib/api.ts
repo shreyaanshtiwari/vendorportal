@@ -1,3 +1,5 @@
+import { supabase } from './supabase';
+
 // Resolve API URL dynamically:
 // - In browser (client-side): use relative '/api' so Next.js rewrites proxy same-origin requests
 // - On server (SSR): use BACKEND_URL or fallback to production backend
@@ -169,11 +171,20 @@ export async function fetchApi(endpoint: string, options: RequestInit = {}) {
   const method = (options.method || 'GET').toUpperCase();
   const isSafeRead = (method === 'GET' || method === 'HEAD') && !options.body;
 
-  // Retrieve token and vendor ID from localStorage if available
+  // Retrieve fresh session token (with localStorage fallback) and vendor ID
   let token: string | null = null;
   let vendorId: string | null = null;
   if (typeof window !== 'undefined') {
-    token = localStorage.getItem('vendor_token');
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (session?.access_token) {
+        token = session.access_token;
+        localStorage.setItem('vendor_token', token);
+      }
+    } catch {}
+    if (!token) {
+      token = localStorage.getItem('vendor_token');
+    }
     vendorId = localStorage.getItem('swaddesh_vendor_id');
   }
 

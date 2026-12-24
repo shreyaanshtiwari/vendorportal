@@ -712,3 +712,21 @@
   animation: skeleton-shimmer 1.5s infinite ease-in-out;
   border-radius: 8px;
 }
+
+.btn-royal-maroon {
+  background: var(--royal-maroon, #5C1217);
+  color: #ffffff;
+  border: 1px solid var(--royal-maroon, #5C1217);
+  border-radius: 10px;
+  padding: 10px 18px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: opacity 0.15s ease, transform 0.15s ease;
+}
+.btn-royal-maroon:hover:not(:disabled) {
+  opacity: 0.92;
+}
+.btn-royal-maroon:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}

@@ -33,7 +33,13 @@ export default function PaymentHistoryPage() {
 
   const filteredTransactions = activeFilter === 'All' 
     ? allTransactions 
-    : allTransactions.filter(t => t.status === activeFilter);
+    : allTransactions.filter(t => {
+        const st = String(t.status || '').toUpperCase();
+        if (activeFilter === 'Completed') return st === 'SETTLED' || st === 'COMPLETED';
+        if (activeFilter === 'Pending') return st === 'PENDING' || st === 'PROCESSING' || st === 'REQUESTED';
+        if (activeFilter === 'Failed') return st === 'FAILED' || st === 'REJECTED';
+        return true;
+      });
 
   if (isLoading) {
     return (
@@ -114,19 +120,20 @@ export default function PaymentHistoryPage() {
         <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
           
           {filteredTransactions.map((transaction: any) => {
+            const st = String(transaction.status || '').toUpperCase();
             let iconBg = '#e6f4ea';
             let iconColor = '#28a745';
             let badgeBg = '#e6f4ea';
             let badgeColor = '#28a745';
             let IconComponent = ArrowDownLeft;
 
-            if (transaction.status === 'Pending') {
+            if (st === 'PENDING' || st === 'PROCESSING' || st === 'REQUESTED') {
               iconBg = '#fff3cd';
               iconColor = '#ffc107';
               badgeBg = '#fff3cd';
               badgeColor = '#d39e00';
               IconComponent = RefreshCcw;
-            } else if (transaction.status === 'Failed') {
+            } else if (st === 'FAILED' || st === 'REJECTED') {
               iconBg = '#f8d7da';
               iconColor = '#dc3545';
               badgeBg = '#f8d7da';

@@ -56,31 +56,34 @@ export default function ProductsPage() {
         console.warn('Backend unavailable, querying Supabase directly:', backendErr);
       }
 
-      // Resilient fallback to Supabase if list is empty or backend failed
       if (!list || list.length === 0) {
         const vId = typeof window !== 'undefined' ? localStorage.getItem('swaddesh_vendor_id') : null;
         if (vId) {
           const { data: supaProds } = await supabase
             .from('products')
-            .select('*, variants:product_variants(*), region:regions(*)')
+            .select('*, variants:product_variants(*), region:regions(*), images:product_images(*)')
             .eq('vendor_id', vId)
             .order('created_at', { ascending: false });
 
           if (supaProds && supaProds.length > 0) {
-            list = supaProds.map((p: any) => ({
-              id: p.id,
-              name: p.name,
-              category: p.category_id,
-              region: p.region?.state_name || p.region?.region_title || 'India',
-              price: p.variants?.[0]?.vendor_price || p.variants?.[0]?.selling_price || 0,
-              stock: p.variants?.[0]?.stock_quantity ?? 50,
-              approval_status: p.approval_status || 'PENDING',
-              status: p.is_active ? 'Active' : 'Inactive',
-              active: p.is_active ?? true,
-              is_active: p.is_active ?? true,
-              image: p.image_url || '/placeholder-sweet.png',
-              image_url: p.image_url || '/placeholder-sweet.png',
-            }));
+            list = supaProds.map((p: any) => {
+              const primaryImg = (p.images || []).find((im: any) => im.is_primary)?.image_url || p.images?.[0]?.image_url || '';
+              return {
+                id: p.id,
+                name: p.name,
+                category: p.category_id,
+                region: p.region?.state_name || p.region?.region_title || 'India',
+                price: p.variants?.[0]?.vendor_price || p.variants?.[0]?.selling_price || 0,
+                variants: p.variants || [],
+                stock: p.variants?.[0]?.stock_quantity ?? 0,
+                approval_status: p.approval_status || 'PENDING',
+                status: p.is_active ? 'Active' : 'Inactive',
+                active: p.is_active ?? true,
+                is_active: p.is_active ?? true,
+                image: primaryImg || '/placeholder-sweet.png',
+                image_url: primaryImg || '/placeholder-sweet.png',
+              };
+            });
           }
         }
       }
@@ -119,40 +122,53 @@ export default function ProductsPage() {
 
     try {
       const numPrice = Number(editPrice);
+      const sellingPrice = Math.round(numPrice * 1.2);
 
-      // 1. Update in Supabase (Update price and active status, stock is managed separately in Inventory)
-      try {
-        await supabase
-          .from('products')
-          .update({ is_active: editActive })
-          .eq('id', editingProduct.id);
+      // Authoritative backend update enforces Manager/Owner role and vendor ownership
+      await fetchApi(`/vendor/catalog/products/${editingProduct.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ is_active: editActive })
+      });
 
-        await supabase
-          .from('product_variants')
-          .update({
+      const primaryVariant = Array.isArray(editingProduct.variants) && editingProduct.variants.length > 0
+        ? (editingProduct.variants.find((v: any) => v.is_default) || editingProduct.variants[0])
+        : null;
+
+      if (primaryVariant?.id) {
+        await fetchApi(`/vendor/catalog/variants/${primaryVariant.id}`, {
+          method: 'PATCH',
+          body: JSON.stringify({
             vendor_price: numPrice,
-            selling_price: Math.round(numPrice * 1.2),
+            selling_price: sellingPrice,
             is_active: editActive
           })
-          .eq('product_id', editingProduct.id);
-      } catch (dbErr) {
-        console.warn('Supabase update warning:', dbErr);
+        });
+      } else {
+        const { data: vRows } = await supabase
+          .from('product_variants')
+          .select('id')
+          .eq('product_id', editingProduct.id)
+          .order('is_default', { ascending: false })
+          .limit(1);
+        if (vRows?.[0]?.id) {
+          await fetchApi(`/vendor/catalog/variants/${vRows[0].id}`, {
+            method: 'PATCH',
+            body: JSON.stringify({
+              vendor_price: numPrice,
+              selling_price: sellingPrice,
+              is_active: editActive
+            })
+          });
+        }
       }
 
-      // 2. Try Backend PATCH
-      try {
-        await fetchApi(`/vendor/catalog/products/${editingProduct.id}`, {
-          method: 'PATCH',
-          body: JSON.stringify({ is_active: editActive })
-        }).catch(() => {});
-      } catch {}
-
-      // 3. Update in local state
+      // 3. Update in local state only after authoritative backend persistence succeeded
       setProducts(prev => prev.map(p => {
         if (p.id === editingProduct.id) {
           return {
             ...p,
-            price: numPrice,
+            price: sellingPrice,
+            vendor_price: numPrice,
             is_active: editActive,
             active: editActive,
             status: editActive ? 'Active' : 'Inactive'
@@ -165,7 +181,7 @@ export default function ProductsPage() {
       setEditingProduct(null);
     } catch (err: any) {
       console.error('Error saving product changes:', err);
-      setModalError(err.message || 'Failed to save product changes.');
+      setModalError(err.message || 'Only Managers or Owners can update catalog products.');
     } finally {
       setModalSaving(false);
     }
@@ -180,30 +196,12 @@ export default function ProductsPage() {
     const newActive = !currentActive;
 
     try {
-      // 1. Update in Supabase
-      try {
-        await supabase
-          .from('products')
-          .update({ is_active: newActive })
-          .eq('id', product.id);
+      await fetchApi(`/vendor/catalog/products/${product.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ is_active: newActive })
+      });
 
-        await supabase
-          .from('product_variants')
-          .update({ is_active: newActive })
-          .eq('product_id', product.id);
-      } catch (dbErr) {
-        console.warn('Supabase toggle error:', dbErr);
-      }
-
-      // 2. Try Backend
-      try {
-        await fetchApi(`/vendor/catalog/products/${product.id}`, {
-          method: 'PATCH',
-          body: JSON.stringify({ is_active: newActive })
-        }).catch(() => {});
-      } catch {}
-
-      // 3. Update local state
+      // 3. Update local state after authoritative persistence succeeds
       setProducts(prev => prev.map(p => {
         if (p.id === product.id) {
           return {
@@ -219,7 +217,7 @@ export default function ProductsPage() {
       showToast(newActive ? `Listing for "${product.name}" activated!` : `Listing for "${product.name}" paused.`);
     } catch (err: any) {
       console.error('Error toggling product status:', err);
-      showToast('Failed to update product status.', 'error');
+      showToast(err?.message || 'Only Managers or Owners can change listing status.', 'error');
     } finally {
       setActionLoadingId(null);
     }

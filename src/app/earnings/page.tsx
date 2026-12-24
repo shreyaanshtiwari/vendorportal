@@ -161,39 +161,37 @@ export default function EarningsPage() {
         </div>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-          {history.map((item: any) => (
+          {history.map((item: any) => {
+            const st = String(item.status || '').toUpperCase();
+            const isCompleted = st === 'SETTLED' || st === 'COMPLETED';
+            const isPending = st === 'PENDING' || st === 'PROCESSING' || st === 'REQUESTED';
+            return (
             <div key={item.id} style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
               <div style={{ 
                 width: '44px', 
                 height: '44px', 
                 borderRadius: '12px', 
-                background: item.status === 'Completed' ? '#e6f4ea' : item.status === 'Pending' ? '#fff3cd' : '#f8d7da', 
+                background: isCompleted ? '#e6f4ea' : isPending ? '#fff3cd' : '#f8d7da', 
                 display: 'flex', 
                 alignItems: 'center', 
                 justifyContent: 'center',
                 flexShrink: 0
               }}>
-                <ArrowDownLeft size={20} color={item.status === 'Completed' ? '#28a745' : item.status === 'Pending' ? '#d39e00' : '#dc3545'} />
-              </div>
-              <div style={{ flex: 1 }}>
-                <h4 style={{ margin: '0 0 4px', fontSize: '14px', fontWeight: 600, color: 'var(--royal-text-dark)' }}>Paid to {item.bank?.split(' ')[0]}</h4>
-                <p style={{ margin: 0, fontSize: '12px', color: 'var(--royal-text-gray)' }}>{item.date}</p>
-              </div>
-              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '6px' }}>
-                <span style={{ fontWeight: 600, fontSize: '14px', color: 'var(--royal-text-dark)' }}>{item.amount}</span>
-                <span style={{ 
-                  fontSize: '11px', 
-                  fontWeight: 600,
-                  color: item.status === 'Completed' ? '#28a745' : item.status === 'Pending' ? '#d39e00' : '#dc3545', 
-                  background: item.status === 'Completed' ? '#e6f4ea' : item.status === 'Pending' ? '#fff3cd' : '#f8d7da', 
-                  padding: '4px 8px', 
-                  borderRadius: '6px' 
-                }}>
-                  {item.status}
+                <span style={{ fontSize: '18px', fontWeight: 700, color: isCompleted ? '#16a34a' : isPending ? '#d97706' : '#dc2626' }}>
+                  {isCompleted ? '✓' : isPending ? '◷' : '✕'}
                 </span>
               </div>
+              <div style={{ flex: 1 }}>
+                <h4 style={{ margin: '0 0 4px', fontSize: '14px', fontWeight: 600, color: 'var(--royal-text-dark)' }}>Payout to {item.bank || 'Bank Account'}</h4>
+                <p style={{ margin: 0, fontSize: '12px', color: 'var(--royal-text-gray)' }}>{item.date}</p>
+              </div>
+              <div style={{ textAlign: 'right' }}>
+                <div style={{ fontSize: '15px', fontWeight: 700, color: 'var(--royal-text-dark)' }}>{item.amount}</div>
+                <span style={{ fontSize: '11px', fontWeight: 600, color: isCompleted ? '#16a34a' : isPending ? '#d97706' : '#dc2626' }}>{st}</span>
+              </div>
             </div>
-          ))}
+            );
+          })}
 
           {history.length === 0 && (
             <div style={{ textAlign: 'center', padding: '40px 0', color: 'var(--royal-text-gray)' }}>

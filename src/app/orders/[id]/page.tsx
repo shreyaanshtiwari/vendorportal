@@ -152,14 +152,14 @@ export default function OrderDetailsPage({ params }: { params: Promise<{ id: str
       <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
         
         {/* Workflow Action Header Banner */}
-        {currentStatus === 'CONFIRMED' && (
-          <div style={{ background: '#fef3c7', border: '1px solid #fde68a', padding: '16px', borderRadius: '12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        {currentStatus === 'PENDING_ACCEPTANCE' && (
+          <div style={{ background: '#fef3c7', border: '1px solid #fde68a', padding: '16px', borderRadius: '12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
             <div>
-              <h4 style={{ margin: '0 0 4px', color: '#92400e', fontSize: '0.95rem', fontWeight: 700 }}>Order Confirmed by Admin</h4>
-              <p style={{ margin: 0, color: '#b45309', fontSize: '0.8rem' }}>Start preparing the sweets/items in your kitchen/shop.</p>
+              <h4 style={{ margin: '0 0 4px', color: '#92400e', fontSize: '0.95rem', fontWeight: 700 }}>New Order Awaiting Acceptance</h4>
+              <p style={{ margin: 0, color: '#b45309', fontSize: '0.8rem' }}>Accept this order to begin preparing items in your kitchen/shop.</p>
             </div>
             <button
-              onClick={() => handleUpdateStatus('VENDOR_PROCESSING')}
+              onClick={() => handleUpdateStatus('ACCEPTED')}
               disabled={isUpdating}
               style={{
                 padding: '10px 18px',
@@ -171,13 +171,13 @@ export default function OrderDetailsPage({ params }: { params: Promise<{ id: str
                 cursor: 'pointer'
               }}
             >
-              {isUpdating ? 'Updating...' : 'Start Preparing'}
+              {isUpdating ? 'Updating...' : 'Accept & Start Preparing'}
             </button>
           </div>
         )}
 
-        {currentStatus === 'VENDOR_PROCESSING' && (
-          <div style={{ background: '#e0f2fe', border: '1px solid #bae6fd', padding: '16px', borderRadius: '12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        {currentStatus === 'ACCEPTED' && (
+          <div style={{ background: '#e0f2fe', border: '1px solid #bae6fd', padding: '16px', borderRadius: '12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
             <div>
               <h4 style={{ margin: '0 0 4px', color: '#0369a1', fontSize: '0.95rem', fontWeight: 700 }}>Currently Preparing</h4>
               <p style={{ margin: 0, color: '#0284c7', fontSize: '0.8rem' }}>When packaging is done, mark items ready for delivery agent pickup.</p>
@@ -261,13 +261,14 @@ export default function OrderDetailsPage({ params }: { params: Promise<{ id: str
           </div>
 
           {/* Special Gift Notes if present (Feature 4 integration) */}
-          {(orderData?.notes || orderData?.customerNotes) && (String(orderData?.notes || orderData?.customerNotes).includes('[ROYAL GIFT]')) && (
+          {(orderData?.customer_notes || orderData?.notes || orderData?.customerNotes) &&
+            String(orderData?.customer_notes || orderData?.notes || orderData?.customerNotes).includes('[ROYAL GIFT]') && (
             <div style={{ background: '#fef3c7', border: '1px solid #fde68a', borderRadius: '10px', padding: '12px 16px', marginBottom: '14px' }}>
               <strong style={{ color: '#92400e', fontSize: '12px', display: 'block', marginBottom: '4px' }}>
                 🎁 SPECIAL ROYAL GIFT PACKAGING:
               </strong>
               <p style={{ margin: 0, fontSize: '12px', color: '#b45309', fontStyle: 'italic' }}>
-                {orderData?.notes || orderData?.customerNotes}
+                {orderData?.customer_notes || orderData?.notes || orderData?.customerNotes}
               </p>
               <span style={{ fontSize: '10px', color: '#78350f', fontWeight: 700, marginTop: '4px', display: 'block' }}>
                 ⚠️ Do NOT include price/invoice in the delivery box.
@@ -288,21 +289,44 @@ export default function OrderDetailsPage({ params }: { params: Promise<{ id: str
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <div>
               <h3 style={{ fontSize: '16px', margin: '0 0 8px', color: 'var(--royal-text-dark)', fontWeight: 600 }}>
-                {orderData?.customer || orderData?.customerName || orderData?.userName || 'Customer'}
+                {orderData?.customer_name || orderData?.shipping_address_snapshot?.recipient_name || orderData?.shipping_address_snapshot?.full_name || orderData?.customer || orderData?.customerName || orderData?.userName || 'Customer'}
               </h3>
               
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '6px' }}>
                 <Phone size={14} color="var(--royal-text-gray)" />
-                <span style={{ fontSize: '13px', color: 'var(--royal-text-gray)' }}>{orderData?.phone || '+91 98765 43210'}</span>
+                <span style={{ fontSize: '13px', color: 'var(--royal-text-gray)' }}>
+                  {orderData?.customer_phone || orderData?.shipping_address_snapshot?.phone || orderData?.phone || 'Phone masked by privacy policy'}
+                </span>
               </div>
               
               <div style={{ display: 'flex', alignItems: 'flex-start', gap: '8px' }}>
                 <MapPin size={14} color="var(--royal-text-gray)" style={{ marginTop: '2px' }} />
-                <span style={{ fontSize: '13px', color: 'var(--royal-text-gray)' }}>{orderData?.location || orderData?.deliveryAddress || 'Address on file'}</span>
+                <span style={{ fontSize: '13px', color: 'var(--royal-text-gray)' }}>
+                  {orderData?.delivery_address || [
+                    orderData?.shipping_address_snapshot?.street_address || orderData?.shipping_address_snapshot?.address,
+                    orderData?.shipping_address_snapshot?.city,
+                    orderData?.shipping_address_snapshot?.state,
+                    orderData?.shipping_address_snapshot?.pincode
+                  ].filter(Boolean).join(', ') || orderData?.location || orderData?.deliveryAddress || 'Address on file'}
+                </span>
               </div>
             </div>
           </div>
         </div>
+
+        {/* 3PL Courier Tracking Card (when manifested / handed over) */}
+        {orderData?.shipment?.tracking_number && (
+          <div className="royal-card" style={{ padding: '16px 20px', background: '#f8fafc', border: '1px solid #cbd5e1' }}>
+            <h4 style={{ fontSize: '12px', margin: '0 0 8px', color: '#334155', fontWeight: 700, textTransform: 'uppercase' }}>
+              Logistics &amp; Courier Tracking
+            </h4>
+            <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px', fontSize: '13px' }}>
+              <span>Partner: <strong>{orderData.shipment.courier_partner || 'Delhivery'}</strong></span>
+              <span>AWB: <strong style={{ fontFamily: 'monospace' }}>{orderData.shipment.tracking_number}</strong></span>
+              <span>Status: <strong>{orderData.shipment.shipment_status || 'MANIFESTED'}</strong></span>
+            </div>
+          </div>
+        )}
 
         {/* Order Items Card */}
         <div className="royal-card" style={{ padding: '20px' }}>

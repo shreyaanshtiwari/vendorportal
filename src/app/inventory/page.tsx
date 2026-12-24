@@ -63,14 +63,15 @@ function InventoryContent() {
       if (vendorId) {
         const { data: prods, error: supaErr } = await supabase
           .from('products')
-          .select('id, name, is_active, approval_status, image_url, category_id, region:regions(state_name, region_title), variants:product_variants(*)')
+          .select('id, name, is_active, approval_status, category_id, region:regions(state_name, region_title), variants:product_variants(*), images:product_images(image_url,is_primary)')
           .eq('vendor_id', vendorId)
           .order('created_at', { ascending: false });
 
         if (!supaErr && prods) {
           list = prods.map((p: any) => {
-            const v = p.variants?.[0] || {};
+            const v = p.variants?.find((vr: any) => vr.is_default) || p.variants?.[0] || {};
             const stockQty = Number(v.stock_quantity ?? 0);
+            const primaryImg = (p.images || []).find((im: any) => im.is_primary)?.image_url || p.images?.[0]?.image_url || '/placeholder-sweet.png';
             return {
               id: p.id,
               variant_id: v.id,
@@ -81,8 +82,8 @@ function InventoryContent() {
               stock: isNaN(stockQty) ? 0 : stockQty,
               approval_status: p.approval_status || 'PENDING',
               is_active: p.is_active ?? true,
-              image: p.image_url || '/placeholder-sweet.png',
-              image_url: p.image_url || '/placeholder-sweet.png',
+              image: primaryImg,
+              image_url: primaryImg,
               sku: v.sku || `${p.name.toLowerCase().slice(0, 4)}-std`,
               variant_name: v.variant_name || 'Standard Pack',
             };
@@ -96,20 +97,24 @@ function InventoryContent() {
           const apiData = await fetchApi('/vendor/catalog/products').catch(() => fetchApi('/vendor/products'));
           const rawItems = Array.isArray(apiData) ? apiData : (apiData?.products || []);
           if (rawItems.length > 0) {
-            list = rawItems.map((p: any) => ({
-              id: p.id,
-              name: p.name,
-              category: p.category,
-              region: p.region || 'India',
-              price: p.vendor_price || p.price || 0,
-              stock: Number(p.stock_quantity ?? p.stock ?? 0),
-              approval_status: p.approval_status || 'PENDING',
-              is_active: p.is_active ?? true,
-              image: p.image || p.image_url || '/placeholder-sweet.png',
-              image_url: p.image || p.image_url || '/placeholder-sweet.png',
-              sku: p.sku || 'SKU-STD',
-              variant_name: p.variant_name || 'Standard Pack',
-            }));
+            list = rawItems.map((p: any) => {
+              const v = (Array.isArray(p.variants) && (p.variants.find((vr: any) => vr.is_default) || p.variants[0])) || {};
+              return {
+                id: p.id,
+                variant_id: v.id,
+                name: p.name,
+                category: p.category,
+                region: p.region || 'India',
+                price: v.vendor_price || p.vendor_price || v.selling_price || p.price || 0,
+                stock: Number(v.stock_quantity ?? p.stock_quantity ?? p.stock ?? 0),
+                approval_status: p.approval_status || 'PENDING',
+                is_active: p.is_active ?? true,
+                image: p.image || p.image_url || '/placeholder-sweet.png',
+                image_url: p.image || p.image_url || '/placeholder-sweet.png',
+                sku: v.sku || p.sku || 'SKU-STD',
+                variant_name: v.variant_name || p.variant_name || 'Standard Pack',
+              };
+            });
           }
         } catch (apiErr) {
           console.warn('Backend catalog API call failed:', apiErr);

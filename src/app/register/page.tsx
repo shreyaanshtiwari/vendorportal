@@ -805,9 +805,9 @@ export default function VendorRegisterPage() {
 
             <p style={{ textAlign: 'center', fontSize: '12px', color: 'var(--royal-text-gray, #6b7280)', marginTop: '20px', marginBottom: 0 }}>
               By registering, you agree to SwadDesh&apos;s{' '}
-              <a href="#" style={{ color: 'var(--royal-maroon, #4F5D2F)', textDecoration: 'none', fontWeight: 600 }}>Terms of Service</a>
+              <a href="https://swaddesh.in/terms" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--royal-maroon, #4F5D2F)', textDecoration: 'none', fontWeight: 600 }}>Terms of Service</a>
               {' '}and{' '}
-              <a href="#" style={{ color: 'var(--royal-maroon, #4F5D2F)', textDecoration: 'none', fontWeight: 600 }}>Privacy Policy</a>.
+              <a href="https://swaddesh.in/privacy" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--royal-maroon, #4F5D2F)', textDecoration: 'none', fontWeight: 600 }}>Privacy Policy</a>.
             </p>
           </div>
         </div>

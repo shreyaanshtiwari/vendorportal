@@ -52,10 +52,10 @@ export default function OrdersPage() {
 
   const TABS = [
     { id: 'ALL', label: 'All' },
-    { id: 'CONFIRMED', label: 'New / Confirmed' },
-    { id: 'VENDOR_PROCESSING', label: 'Processing' },
+    { id: 'PENDING_ACCEPTANCE', label: 'New Orders' },
+    { id: 'ACCEPTED', label: 'Preparing' },
     { id: 'READY_FOR_PICKUP', label: 'Ready for Pickup' },
-    { id: 'AGENT_ASSIGNED', label: 'Agent Assigned' },
+    { id: 'IN_FULFILLMENT', label: 'In Transit' },
     { id: 'DELIVERED', label: 'Delivered' },
     { id: 'CANCELLED', label: 'Cancelled' },
   ];
@@ -111,9 +111,14 @@ export default function OrdersPage() {
     return () => clearInterval(timer);
   }, [soundEnabled]);
 
-  const filteredOrders = activeTab === 'ALL'
-    ? orders
-    : orders.filter(o => (o.status || '').toUpperCase() === activeTab);
+  const filteredOrders = orders.filter((order) => {
+    if (activeTab === 'ALL') return true;
+    const st = (order.status || '').toUpperCase();
+    if (activeTab === 'IN_FULFILLMENT') {
+      return ['PICKED_UP', 'HUB_QC_PASSED', 'HANDED_OVER_TO_COURIER', 'IN_TRANSIT', 'OUT_FOR_DELIVERY'].includes(st);
+    }
+    return st === activeTab;
+  });
 
   return (
     <div style={{ width: '100%', maxWidth: '1200px', margin: '0 auto', paddingBottom: '40px' }}>
@@ -220,13 +225,18 @@ export default function OrdersPage() {
       {!isLoading && !error && (
         <div className="orders-list" style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
           {filteredOrders.length > 0 ? filteredOrders.map((order) => {
-            const st = (order.status || 'PENDING').toUpperCase();
+            const st = (order.status || 'PENDING_ACCEPTANCE').toUpperCase();
+            const snap = order.shipping_address_snapshot || {};
+            const customerName = order.customer_name || snap.recipient_name || snap.full_name || snap.name || order.customer || order.customerName || 'Customer';
+            const deliveryLoc = order.delivery_address || [snap.city, snap.state].filter(Boolean).join(', ') || order.location || 'Standard Delivery';
+            const orderAmount = order.subtotal_amount ?? order.amount ?? order.totalAmount ?? order.total ?? 0;
+            const formattedTime = order.created_at ? new Date(order.created_at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : (order.time || order.date || '');
             return (
               <div key={order.id} className="royal-card" style={{ padding: '16px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', width: '100%' }}>
                   <div className="order-id">
-                    <h5 style={{ fontSize: '15px', margin: '0 0 4px', fontWeight: 700 }}>#{order.id.substring(0, 8)}</h5>
-                    <p style={{ fontSize: '12px', margin: 0, color: 'var(--royal-text-gray)' }}>{order.time || order.created_at || order.date}</p>
+                    <h5 style={{ fontSize: '15px', margin: '0 0 4px', fontWeight: 700 }}>#{order.sub_order_number || order.order_number || order.id.substring(0, 8)}</h5>
+                    <p style={{ fontSize: '12px', margin: 0, color: 'var(--royal-text-gray)' }}>{formattedTime}</p>
                   </div>
                   <div className="status-badge-container">
                     <span className={`status-badge status-${st.toLowerCase()}`}>
@@ -237,12 +247,12 @@ export default function OrdersPage() {
 
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', padding: '12px 0', borderTop: '1px dashed var(--royal-border)', borderBottom: '1px dashed var(--royal-border)' }}>
                   <div className="order-customer">
-                    <h5 style={{ fontSize: '14px', margin: '0 0 4px' }}>{order.customer || order.customerName || order.userName || 'Customer'}</h5>
-                    <p style={{ fontSize: '12px', margin: 0, color: 'var(--royal-text-gray)' }}>{order.location || order.deliveryAddress || 'Standard Delivery'}</p>
+                    <h5 style={{ fontSize: '14px', margin: '0 0 4px' }}>{customerName}</h5>
+                    <p style={{ fontSize: '12px', margin: 0, color: 'var(--royal-text-gray)' }}>{deliveryLoc}</p>
                   </div>
                   <div className="order-amount" style={{ textAlign: 'right' }}>
-                    <h5 style={{ fontSize: '15px', margin: '0 0 4px', color: 'var(--royal-maroon)' }}>₹{order.amount || order.totalAmount || order.total}</h5>
-                    <p style={{ fontSize: '12px', margin: 0, color: 'var(--royal-text-gray)' }}>{Array.isArray(order.items) ? order.items.length : order.items || 1} items</p>
+                    <h5 style={{ fontSize: '15px', margin: '0 0 4px', color: 'var(--royal-maroon)' }}>₹{Number(orderAmount).toLocaleString('en-IN')}</h5>
+                    <p style={{ fontSize: '12px', margin: 0, color: 'var(--royal-text-gray)' }}>{Array.isArray(order.items) ? order.items.length : (order.items || 0)} items</p>
                   </div>
                 </div>
 

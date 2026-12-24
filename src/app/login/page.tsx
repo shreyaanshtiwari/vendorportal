@@ -24,6 +24,8 @@ export default function VendorLoginPage() {
   const [password, setPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
+  const [resetMessage, setResetMessage] = useState('');
+  const [isSendingReset, setIsSendingReset] = useState(false);
   const [pendingMessage, setPendingMessage] = useState('');
   const [focusedField, setFocusedField] = useState<string | null>(null);
 
@@ -163,6 +165,7 @@ export default function VendorLoginPage() {
           }
 
           // Call authoritative status resolver when vendorId or vendor status is hidden by RLS (e.g. PENDING/SUSPENDED/REJECTED)
+          let authResolveFailed = false;
           if (!resolvedVendorId || !resolvedProfile?.status) {
             const res = await fetch('/api/vendor/auth-resolve', {
               method: 'POST',
@@ -171,30 +174,39 @@ export default function VendorLoginPage() {
                 Authorization: `Bearer ${token}`,
               },
               body: JSON.stringify({ email: user.email || trimmedEmail }),
-            });
-            const rData = await res.json().catch(() => null);
-            if (rData?.vendorId) {
-              resolvedVendorId = rData.vendorId;
-              const { data: vRow } = await supabase
-                .from('vendors')
-                .select('*')
-                .eq('id', resolvedVendorId)
-                .maybeSingle();
-              resolvedProfile = vRow || { id: rData.vendorId, status: rData.status };
-            } else if (rData?.status) {
-              resolvedVendorId = resolvedVendorId || 'status-only';
-              resolvedProfile = { ...(resolvedProfile || {}), status: rData.status };
+            }).catch(() => null);
+            if (!res || !res.ok) {
+              authResolveFailed = true;
+            } else {
+              const rData = await res.json().catch(() => null);
+              if (rData?.vendorId) {
+                resolvedVendorId = rData.vendorId;
+                const { data: vRow } = await supabase
+                  .from('vendors')
+                  .select('*')
+                  .eq('id', resolvedVendorId)
+                  .maybeSingle();
+                resolvedProfile = vRow || { id: rData.vendorId, status: rData.status };
+              } else if (rData?.status) {
+                resolvedVendorId = resolvedVendorId || 'status-only';
+                resolvedProfile = { ...(resolvedProfile || {}), status: rData.status };
+              }
             }
           }
 
-          if (!resolvedVendorId) {
-            // Fallback: fetch profile from backend
+          if (!resolvedVendorId || !resolvedProfile?.status) {
+            // Authoritative profile check from backend (blocks PENDING/SUSPENDED/REJECTED with 403)
             const prof = await fetchApi('/vendor/profile', {
               headers: { Authorization: `Bearer ${token}` }
             }).catch(() => null);
             if (prof && (prof.id || prof.vendor_id)) {
-              resolvedVendorId = prof.id || prof.vendor_id;
+              resolvedVendorId = resolvedVendorId || prof.id || prof.vendor_id;
               resolvedProfile = prof;
+            } else if (authResolveFailed && !resolvedProfile?.status) {
+              await supabase.auth.signOut();
+              setError('Unable to verify your store approval status. Please try again shortly.');
+              setIsLoading(false);
+              return;
             }
           }
         } catch (checkErr) {
@@ -230,6 +242,18 @@ export default function VendorLoginPage() {
           localStorage.removeItem('swaddesh_vendor_id');
           localStorage.removeItem('vendor_profile');
           setError(`Your vendor account status is ${resolvedProfile.status}. Access is restricted.`);
+          setIsLoading(false);
+          return;
+        }
+
+        // Require explicit ACTIVE status before allowing dashboard entry
+        const resolvedStatus = String(resolvedProfile?.status || '').toUpperCase();
+        if (resolvedStatus !== 'ACTIVE') {
+          await supabase.auth.signOut();
+          localStorage.removeItem('vendor_token');
+          localStorage.removeItem('swaddesh_vendor_id');
+          localStorage.removeItem('vendor_profile');
+          setError(`Your store account status (${resolvedStatus || 'UNVERIFIED'}) is not active yet.`);
           setIsLoading(false);
           return;
         }
@@ -560,6 +584,18 @@ export default function VendorLoginPage() {
               </div>
             )}
 
+            {/* Reset Password Feedback */}
+            {resetMessage && (
+              <div style={{
+                background: '#ecfdf5', color: '#065f46',
+                padding: '12px 16px', borderRadius: '12px',
+                fontSize: '13.5px', fontWeight: 500,
+                marginBottom: '20px', border: '1px solid #a7f3d0',
+              }}>
+                {resetMessage}
+              </div>
+            )}
+
             {/* Error Message */}
             {error && (
               <div style={{
@@ -595,7 +631,32 @@ export default function VendorLoginPage() {
               <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                   <label style={{ fontSize: '13px', fontWeight: 600, color: 'var(--royal-text-dark, #111827)' }}>Password</label>
-                  <a href="#" style={{ fontSize: '13px', color: 'var(--royal-maroon, #4F5D2F)', fontWeight: 600, textDecoration: 'none' }}>Forgot password?</a>
+                  <button
+                    type="button"
+                    disabled={isSendingReset}
+                    onClick={async () => {
+                      const cleanEmail = email.trim();
+                      setError('');
+                      setResetMessage('');
+                      if (!cleanEmail || !cleanEmail.includes('@')) {
+                        setError('Enter your registered email address above first, then click Forgot password.');
+                        return;
+                      }
+                      setIsSendingReset(true);
+                      try {
+                        const { error: resetErr } = await supabase.auth.resetPasswordForEmail(cleanEmail);
+                        if (resetErr) throw resetErr;
+                        setResetMessage(`Password reset instructions sent to ${cleanEmail}.`);
+                      } catch (resetErr: any) {
+                        setError(resetErr?.message || 'Failed to send password reset email.');
+                      } finally {
+                        setIsSendingReset(false);
+                      }
+                    }}
+                    style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', fontSize: '13px', color: 'var(--royal-maroon, #4F5D2F)', fontWeight: 600 }}
+                  >
+                    {isSendingReset ? 'Sending...' : 'Forgot password?'}
+                  </button>
                 </div>
                 <div style={{ position: 'relative' }}>
                   <Lock size={18} color={focusedField === 'password' ? 'var(--royal-maroon, #4F5D2F)' : 'var(--royal-text-gray, #9ca3af)'} style={{ position: 'absolute', left: '16px', top: '50%', transform: 'translateY(-50%)', transition: 'color 0.2s ease' }} />

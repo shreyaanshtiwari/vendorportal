@@ -62,27 +62,34 @@ const RecentOrders = () => {
             </div>
           ) : (
             <div className="orders-list">
-              {orders.map((order) => (
-                <div key={order.id} className="order-item">
+              {orders.map((order) => {
+                const snap = order.shipping_address_snapshot || {};
+                const customerName = order.customer_name || snap.recipient_name || snap.full_name || order.customer || 'Customer';
+                const location = order.delivery_address || [snap.city, snap.state].filter(Boolean).join(', ') || order.location || 'Standard Delivery';
+                const amount = order.subtotal_amount ?? order.amount ?? order.totalAmount ?? 0;
+                const formattedDate = order.created_at ? new Date(order.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : (order.time || '');
+                return (
+                <Link key={order.id} href={`/orders/${order.id}`} className="order-item" style={{ textDecoration: 'none', color: 'inherit' }}>
                   <div className="order-id">
-                    <h5>{order.id}</h5>
-                    <p>{order.time}</p>
+                    <h5>#{order.sub_order_number || order.id?.substring(0, 8)}</h5>
+                    <p>{formattedDate}</p>
                   </div>
                   <div className="order-customer">
-                    <h5>{order.customer}</h5>
-                    <p>{order.location}</p>
+                    <h5>{customerName}</h5>
+                    <p>{location}</p>
                   </div>
                   <div className="order-amount">
-                    <h5>{order.amount}</h5>
-                    <p>{Array.isArray(order.items) ? order.items.length : order.items} items</p>
+                    <h5>₹{Number(amount).toLocaleString('en-IN')}</h5>
+                    <p>{Array.isArray(order.items) ? order.items.length : (order.items || 0)} items</p>
                   </div>
                   <div className="status-badge-container">
                     <span className={`status-badge status-${(order.status || '').toLowerCase()}`}>
-                      {order.status}
+                      {String(order.status || '').replace(/_/g, ' ')}
                     </span>
                   </div>
-                </div>
-              ))}
+                </Link>
+                );
+              })}
             </div>
           )}
           <Link href="/orders" style={{ textDecoration: 'none', display: 'block' }}>
