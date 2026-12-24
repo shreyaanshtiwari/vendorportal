@@ -234,34 +234,15 @@ export default function ProductsPage() {
 
     setActionLoadingId(product.id);
     try {
-      // 1. Delete variants & product from Supabase
-      try {
-        await supabase
-          .from('product_variants')
-          .delete()
-          .eq('product_id', product.id);
+      await fetchApi(`/vendor/catalog/products/${product.id}`, {
+        method: 'DELETE'
+      });
 
-        await supabase
-          .from('products')
-          .delete()
-          .eq('id', product.id);
-      } catch (dbErr) {
-        console.warn('Supabase delete error:', dbErr);
-      }
-
-      // 2. Try Backend
-      try {
-        await fetchApi(`/vendor/catalog/products/${product.id}`, {
-          method: 'DELETE'
-        }).catch(() => {});
-      } catch {}
-
-      // 3. Remove from local state
       setProducts(prev => prev.filter(p => p.id !== product.id));
-      showToast(`"${product.name}" deleted successfully.`);
+      showToast(`"${product.name}" deleted and archived cleanly.`);
     } catch (err: any) {
       console.error('Error deleting product:', err);
-      showToast('Failed to delete product.', 'error');
+      showToast(err?.message || 'Failed to delete product.', 'error');
     } finally {
       setActionLoadingId(null);
     }
