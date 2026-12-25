@@ -644,7 +644,8 @@ export default function VendorLoginPage() {
                       }
                       setIsSendingReset(true);
                       try {
-                        const { error: resetErr } = await supabase.auth.resetPasswordForEmail(cleanEmail);
+                        const redirectTo = typeof window !== 'undefined' ? `${window.location.origin}/reset-password` : undefined;
+                        const { error: resetErr } = await supabase.auth.resetPasswordForEmail(cleanEmail, { redirectTo });
                         if (resetErr) throw resetErr;
                         setResetMessage(`Password reset instructions sent to ${cleanEmail}.`);
                       } catch (resetErr: any) {

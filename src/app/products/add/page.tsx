@@ -1,30 +1,100 @@
 "use client";
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { ChevronDown, Loader2, CheckCircle } from 'lucide-react';
+import { Loader2, CheckCircle } from 'lucide-react';
 import { fetchApi } from '../../../lib/api';
 import { supabase } from '../../../lib/supabase';
 import '../../../styles/dashboard.css';
+
+interface CategoryOption {
+  id: string;
+  name: string;
+  slug?: string;
+}
+
+interface RegionOption {
+  id: string;
+  name?: string;
+  state_name?: string;
+  region_title?: string;
+}
 
 export default function AddProductPage() {
   const router = useRouter();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [success, setSuccess] = useState('');
   const [error, setError] = useState('');
+  const [categories, setCategories] = useState<CategoryOption[]>([]);
+  const [regions, setRegions] = useState<RegionOption[]>([]);
+  const [loadingTaxonomies, setLoadingTaxonomies] = useState(true);
   
   const [form, setForm] = useState({
     name: '',
+    category_id: '',
     region: '',
     vendor_price: '',
   });
+
+  useEffect(() => {
+    let active = true;
+    const loadTaxonomies = async () => {
+      try {
+        const [catsApi, regsApi] = await Promise.allSettled([
+          fetchApi('/categories'),
+          fetchApi('/regions'),
+        ]);
+        let cats: CategoryOption[] =
+          catsApi.status === 'fulfilled' && Array.isArray(catsApi.value) ? catsApi.value : [];
+        let regs: RegionOption[] =
+          regsApi.status === 'fulfilled' && Array.isArray(regsApi.value) ? regsApi.value : [];
+
+        if (cats.length === 0) {
+          const { data } = await supabase
+            .from('categories')
+            .select('id, name, slug')
+            .eq('is_active', true)
+            .order('display_order', { ascending: true });
+          if (Array.isArray(data)) cats = data;
+        }
+        if (regs.length === 0) {
+          const { data } = await supabase
+            .from('regions')
+            .select('id, state_name, region_title')
+            .eq('is_active', true)
+            .order('display_order', { ascending: true });
+          if (Array.isArray(data)) regs = data;
+        }
+
+        if (!active) return;
+        setCategories(cats);
+        setRegions(regs);
+        setForm((prev) => ({
+          ...prev,
+          category_id: prev.category_id || cats[0]?.id || '',
+          region:
+            prev.region ||
+            regs[0]?.id ||
+            regs[0]?.state_name ||
+            regs[0]?.name ||
+            '',
+        }));
+      } catch {
+        // Non-blocking: user can still enter fallback region text
+      } finally {
+        if (active) setLoadingTaxonomies(false);
+      }
+    };
+    loadTaxonomies();
+    return () => { active = false; };
+  }, []);
 
   const handleChange = (field: string, value: string) => {
     setForm(prev => ({ ...prev, [field]: value }));
   };
 
   const handleSubmit = async () => {
-    if (!form.name) {
+    if (!form.name.trim()) {
       setError('Product name is required');
       return;
     }
@@ -36,14 +106,16 @@ export default function AddProductPage() {
     try {
       const costPrice = parseFloat(form.vendor_price) || 0;
       const cleanName = form.name.trim();
-      const regionInput = form.region?.trim() || 'Bihar';
+      const regionInput = form.region?.trim() || 'India';
+      const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(regionInput);
 
       // Authoritative backend product creation enforces Manager/Owner role and vendor status
       await fetchApi('/vendor/products', {
         method: 'POST',
         body: JSON.stringify({
           name: cleanName,
-          region: regionInput,
+          ...(form.category_id ? { category_id: form.category_id } : {}),
+          ...(isUuid ? { region_id: regionInput } : { region: regionInput }),
           vendor_price: costPrice,
           stock: 0,
         }),
@@ -107,19 +179,55 @@ export default function AddProductPage() {
           />
         </div>
 
-        {/* Region & Vendor Price Row */}
-        <div style={{ display: 'flex', gap: '12px' }}>
-          <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '8px' }}>
-            <label style={{ fontSize: '14px', fontWeight: 600, color: 'var(--royal-text-dark)' }}>Region</label>
-            <input 
-              type="text" 
-              placeholder="e.g. North India" 
-              value={form.region}
-              onChange={(e) => handleChange('region', e.target.value)}
+        {/* Category, Region & Vendor Price Row */}
+        <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
+          <div style={{ flex: '1 1 220px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+            <label style={{ fontSize: '14px', fontWeight: 600, color: 'var(--royal-text-dark)' }}>Category</label>
+            <select
+              value={form.category_id}
+              onChange={(e) => handleChange('category_id', e.target.value)}
+              disabled={loadingTaxonomies && categories.length === 0}
               style={inputStyle}
-            />
+            >
+              {categories.length === 0 ? (
+                <option value="">{loadingTaxonomies ? 'Loading categories...' : 'Regional Delicacies (Default)'}</option>
+              ) : (
+                categories.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))
+              )}
+            </select>
           </div>
-          <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '8px' }}>
+          <div style={{ flex: '1 1 220px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+            <label style={{ fontSize: '14px', fontWeight: 600, color: 'var(--royal-text-dark)' }}>Origin Region / State</label>
+            {regions.length > 0 ? (
+              <select
+                value={form.region}
+                onChange={(e) => handleChange('region', e.target.value)}
+                style={inputStyle}
+              >
+                {regions.map((r) => {
+                  const label = r.state_name || r.region_title || r.name || 'Region';
+                  return (
+                    <option key={r.id} value={r.id}>
+                      {label}
+                    </option>
+                  );
+                })}
+              </select>
+            ) : (
+              <input
+                type="text"
+                placeholder="e.g. Rajasthan, Bihar"
+                value={form.region}
+                onChange={(e) => handleChange('region', e.target.value)}
+                style={inputStyle}
+              />
+            )}
+          </div>
+          <div style={{ flex: '1 1 180px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
             <label style={{ fontSize: '14px', fontWeight: 600, color: 'var(--royal-text-dark)' }}>Your Cost Price (₹)</label>
             <input 
               type="number" 

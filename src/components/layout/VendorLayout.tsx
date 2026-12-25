@@ -44,6 +44,7 @@ const VendorLayout: React.FC<VendorLayoutProps> = ({ children }) => {
   const isHome = pathname === '/';
   const isLoginPage = pathname === '/login';
   const isRegisterPage = pathname === '/register';
+  const isResetPasswordPage = pathname === '/reset-password';
 
   const toggleSidebar = () => {
     setIsSidebarOpen(!isSidebarOpen);
@@ -103,7 +104,7 @@ const VendorLayout: React.FC<VendorLayoutProps> = ({ children }) => {
     const vendorId = localStorage.getItem('swaddesh_vendor_id');
 
     // Skip validation on auth pages
-    if (pathname === '/login' || pathname === '/register') {
+    if (pathname === '/login' || pathname === '/register' || pathname === '/reset-password') {
       setIsAuthenticated(true);
       return;
     }
