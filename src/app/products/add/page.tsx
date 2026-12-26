@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { Loader2, CheckCircle } from 'lucide-react';
 import { fetchApi } from '../../../lib/api';
+import { loadStoredVendorProfile } from '../../../lib/profile';
 import { supabase } from '../../../lib/supabase';
 import '../../../styles/dashboard.css';
 
@@ -18,6 +19,67 @@ interface RegionOption {
   name?: string;
   state_name?: string;
   region_title?: string;
+}
+
+const INDIAN_STATES = [
+  'Andhra Pradesh',
+  'Arunachal Pradesh',
+  'Assam',
+  'Bihar',
+  'Chhattisgarh',
+  'Goa',
+  'Gujarat',
+  'Haryana',
+  'Himachal Pradesh',
+  'Jharkhand',
+  'Karnataka',
+  'Kerala',
+  'Madhya Pradesh',
+  'Maharashtra',
+  'Manipur',
+  'Meghalaya',
+  'Mizoram',
+  'Nagaland',
+  'Odisha',
+  'Punjab',
+  'Rajasthan',
+  'Sikkim',
+  'Tamil Nadu',
+  'Telangana',
+  'Tripura',
+  'Uttar Pradesh',
+  'Uttarakhand',
+  'West Bengal',
+] as const;
+
+const INDIAN_UNION_TERRITORIES = [
+  'Andaman and Nicobar Islands',
+  'Chandigarh',
+  'Dadra and Nagar Haveli and Daman and Diu',
+  'Delhi',
+  'Jammu and Kashmir',
+  'Ladakh',
+  'Lakshadweep',
+  'Puducherry',
+] as const;
+
+const ALL_INDIAN_STATES_AND_UTS = [...INDIAN_STATES, ...INDIAN_UNION_TERRITORIES];
+const ALL_STATES_LOOKUP = new Map(
+  ALL_INDIAN_STATES_AND_UTS.map((state) => [state.toLowerCase(), state]),
+);
+
+function getRegionLabel(r: RegionOption): string {
+  return String(r.state_name || r.region_title || r.name || '').trim();
+}
+
+function findMatchingDbRegion(label: string, dbRegions: RegionOption[]): RegionOption | undefined {
+  const normalized = label.trim().toLowerCase();
+  if (!normalized) return undefined;
+  return dbRegions.find((r) =>
+    [r.state_name, r.region_title, r.name]
+      .filter(Boolean)
+      .some((candidate) => String(candidate).trim().toLowerCase() === normalized),
+  );
 }
 
 export default function AddProductPage() {
@@ -40,47 +102,52 @@ export default function AddProductPage() {
     let active = true;
     const loadTaxonomies = async () => {
       try {
-        const [catsApi, regsApi] = await Promise.allSettled([
-          fetchApi('/categories'),
-          fetchApi('/regions'),
-        ]);
-        let cats: CategoryOption[] =
-          catsApi.status === 'fulfilled' && Array.isArray(catsApi.value) ? catsApi.value : [];
-        let regs: RegionOption[] =
-          regsApi.status === 'fulfilled' && Array.isArray(regsApi.value) ? regsApi.value : [];
-
-        if (cats.length === 0) {
-          const { data } = await supabase
+        const [catsDb, regsDb] = await Promise.allSettled([
+          supabase
             .from('categories')
             .select('id, name, slug')
             .eq('is_active', true)
-            .order('display_order', { ascending: true });
-          if (Array.isArray(data)) cats = data;
-        }
-        if (regs.length === 0) {
-          const { data } = await supabase
+            .order('display_order', { ascending: true }),
+          supabase
             .from('regions')
             .select('id, state_name, region_title')
             .eq('is_active', true)
-            .order('display_order', { ascending: true });
-          if (Array.isArray(data)) regs = data;
+            .order('display_order', { ascending: true }),
+        ]);
+
+        let cats: CategoryOption[] =
+          catsDb.status === 'fulfilled' && Array.isArray(catsDb.value.data) ? catsDb.value.data : [];
+        let regs: RegionOption[] =
+          regsDb.status === 'fulfilled' && Array.isArray(regsDb.value.data) ? regsDb.value.data : [];
+
+        if (cats.length === 0) {
+          const catsApi = await fetchApi('/categories').catch(() => []);
+          if (Array.isArray(catsApi)) cats = catsApi;
+        }
+        if (regs.length === 0) {
+          const regsApi = await fetchApi('/regions').catch(() => []);
+          if (Array.isArray(regsApi)) regs = regsApi;
         }
 
         if (!active) return;
+
+        const storedProfile = loadStoredVendorProfile();
+        const storedStateRaw = String(storedProfile?.pickup_state || storedProfile?.state || '').trim();
+        const canonicalStoredState = ALL_STATES_LOOKUP.get(storedStateRaw.toLowerCase()) || '';
+        const matchingCustomRegion = canonicalStoredState
+          ? undefined
+          : findMatchingDbRegion(storedStateRaw, regs);
+        const defaultRegion = canonicalStoredState || matchingCustomRegion?.id || '';
+
         setCategories(cats);
         setRegions(regs);
         setForm((prev) => ({
           ...prev,
           category_id: prev.category_id || cats[0]?.id || '',
-          region:
-            prev.region ||
-            regs[0]?.id ||
-            regs[0]?.state_name ||
-            regs[0]?.name ||
-            '',
+          region: prev.region || defaultRegion,
         }));
       } catch {
-        // Non-blocking: user can still enter fallback region text
+        // Fallback options remain populated via ALL_INDIAN_STATES_AND_UTS
       } finally {
         if (active) setLoadingTaxonomies(false);
       }
@@ -88,6 +155,17 @@ export default function AddProductPage() {
     loadTaxonomies();
     return () => { active = false; };
   }, []);
+
+  const customDbRegions = React.useMemo(() => {
+    const seen = new Set<string>();
+    return regions.filter((r) => {
+      const label = getRegionLabel(r);
+      const lower = label.toLowerCase();
+      if (!label || !r.id || ALL_STATES_LOOKUP.has(lower) || seen.has(lower)) return false;
+      seen.add(lower);
+      return true;
+    });
+  }, [regions]);
 
   const handleChange = (field: string, value: string) => {
     setForm(prev => ({ ...prev, [field]: value }));
@@ -98,6 +176,10 @@ export default function AddProductPage() {
       setError('Product name is required');
       return;
     }
+    if (!form.region.trim()) {
+      setError('Origin region / state is required');
+      return;
+    }
 
     setIsSubmitting(true);
     setError('');
@@ -106,8 +188,10 @@ export default function AddProductPage() {
     try {
       const costPrice = parseFloat(form.vendor_price) || 0;
       const cleanName = form.name.trim();
-      const regionInput = form.region?.trim() || 'India';
-      const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(regionInput);
+      const regionInput = form.region.trim();
+      const matchedDb = findMatchingDbRegion(regionInput, regions);
+      const resolvedRegionValue = matchedDb?.id || regionInput;
+      const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(resolvedRegionValue);
 
       // Authoritative backend product creation enforces Manager/Owner role and vendor status
       await fetchApi('/vendor/products', {
@@ -115,7 +199,7 @@ export default function AddProductPage() {
         body: JSON.stringify({
           name: cleanName,
           ...(form.category_id ? { category_id: form.category_id } : {}),
-          ...(isUuid ? { region_id: regionInput } : { region: regionInput }),
+          ...(isUuid ? { region_id: resolvedRegionValue } : { region: regionInput }),
           vendor_price: costPrice,
           stock: 0,
         }),
@@ -201,31 +285,37 @@ export default function AddProductPage() {
             </select>
           </div>
           <div style={{ flex: '1 1 220px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-            <label style={{ fontSize: '14px', fontWeight: 600, color: 'var(--royal-text-dark)' }}>Origin Region / State</label>
-            {regions.length > 0 ? (
-              <select
-                value={form.region}
-                onChange={(e) => handleChange('region', e.target.value)}
-                style={inputStyle}
-              >
-                {regions.map((r) => {
-                  const label = r.state_name || r.region_title || r.name || 'Region';
-                  return (
+            <label style={{ fontSize: '14px', fontWeight: 600, color: 'var(--royal-text-dark)' }}>Origin Region / State *</label>
+            <select
+              value={form.region}
+              onChange={(e) => handleChange('region', e.target.value)}
+              style={inputStyle}
+            >
+              <option value="">-- Select State / Region --</option>
+              {customDbRegions.length > 0 && (
+                <optgroup label="Configured Regions">
+                  {customDbRegions.map((r) => (
                     <option key={r.id} value={r.id}>
-                      {label}
+                      {getRegionLabel(r)}
                     </option>
-                  );
-                })}
-              </select>
-            ) : (
-              <input
-                type="text"
-                placeholder="e.g. Rajasthan, Bihar"
-                value={form.region}
-                onChange={(e) => handleChange('region', e.target.value)}
-                style={inputStyle}
-              />
-            )}
+                  ))}
+                </optgroup>
+              )}
+              <optgroup label="Indian States">
+                {INDIAN_STATES.map((stateName) => (
+                  <option key={stateName} value={stateName}>
+                    {stateName}
+                  </option>
+                ))}
+              </optgroup>
+              <optgroup label="Union Territories">
+                {INDIAN_UNION_TERRITORIES.map((utName) => (
+                  <option key={utName} value={utName}>
+                    {utName}
+                  </option>
+                ))}
+              </optgroup>
+            </select>
           </div>
           <div style={{ flex: '1 1 180px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
             <label style={{ fontSize: '14px', fontWeight: 600, color: 'var(--royal-text-dark)' }}>Your Cost Price (₹)</label>
