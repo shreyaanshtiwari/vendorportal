@@ -64,12 +64,10 @@ export default function ProductsPage() {
         p?.price ??
         0,
     );
-    const customerSelling = Number(
-      defaultVariant?.selling_price ?? p?.selling_price ?? p?.price ?? vendorCost,
-    );
-    const mrp = Number(
-      defaultVariant?.mrp ?? p?.original_price ?? p?.mrp ?? customerSelling,
-    );
+    const customerSelling =
+      defaultVariant?.selling_price ?? p?.selling_price ?? p?.price ?? null;
+    const mrp =
+      defaultVariant?.mrp ?? p?.original_price ?? p?.mrp ?? null;
     const totalStock =
       variants.length > 0
         ? variants.reduce((sum: number, v: any) => sum + Number(v?.stock_quantity ?? 0), 0)
@@ -89,8 +87,8 @@ export default function ProductsPage() {
           : p.region?.state_name || p.region?.region_title || 'India',
       vendor_price: Number.isFinite(vendorCost) ? vendorCost : 0,
       price: Number.isFinite(vendorCost) ? vendorCost : 0,
-      selling_price: Number.isFinite(customerSelling) ? customerSelling : 0,
-      mrp: Number.isFinite(mrp) ? mrp : 0,
+      selling_price: customerSelling !== null && customerSelling !== undefined && Number(customerSelling) > 0 ? Number(customerSelling) : null,
+      mrp: mrp !== null && mrp !== undefined && Number(mrp) > 0 ? Number(mrp) : null,
       variants,
       stock: Number.isFinite(totalStock) ? totalStock : 0,
       approval_status: p.approval_status || 'PENDING',
@@ -187,26 +185,45 @@ export default function ProductsPage() {
         }
       }
 
-      const existingSelling = Number(primaryVariant?.selling_price ?? editingProduct.selling_price ?? 0);
-      const existingMrp = Number(primaryVariant?.mrp ?? editingProduct.mrp ?? 0);
-      const sellingPrice = isApproved && existingSelling >= numPrice
-        ? existingSelling
-        : Math.round(numPrice * 1.2 * 100) / 100;
-      const targetMrp = Math.max(
-        isApproved && existingMrp >= sellingPrice ? existingMrp : 0,
-        sellingPrice,
-        Math.round(numPrice * 1.35 * 100) / 100,
-      );
+      const rawExistingSelling = primaryVariant?.selling_price ?? editingProduct.selling_price ?? null;
+      const existingSelling = rawExistingSelling !== null && rawExistingSelling !== undefined && Number(rawExistingSelling) > 0
+        ? Number(rawExistingSelling)
+        : null;
+      const rawExistingMrp = primaryVariant?.mrp ?? editingProduct.mrp ?? null;
+      const existingMrp = rawExistingMrp !== null && rawExistingMrp !== undefined && Number(rawExistingMrp) > 0
+        ? Number(rawExistingMrp)
+        : null;
+
+      let variantPatchBody: Record<string, any> = {
+        vendor_price: numPrice,
+        is_active: editActive,
+      };
+      let nextSelling: number | null = existingSelling;
+      let nextMrp: number | null = existingMrp;
+
+      if (existingSelling !== null) {
+        if (isApproved && existingSelling < numPrice) {
+          setModalError(`Cost price cannot exceed live approved selling price (₹${existingSelling}).`);
+          setModalSaving(false);
+          return;
+        }
+        nextSelling = existingSelling >= numPrice
+          ? existingSelling
+          : Math.round(numPrice * 1.2 * 100) / 100;
+        nextMrp = existingMrp !== null
+          ? Math.max(existingMrp, nextSelling)
+          : null;
+        variantPatchBody = {
+          ...variantPatchBody,
+          selling_price: nextSelling,
+          ...(nextMrp !== null ? { mrp: nextMrp } : {}),
+        };
+      }
 
       if (primaryVariant?.id) {
         await fetchApi(`/vendor/catalog/variants/${primaryVariant.id}`, {
           method: 'PATCH',
-          body: JSON.stringify({
-            vendor_price: numPrice,
-            selling_price: sellingPrice,
-            mrp: targetMrp,
-            is_active: editActive
-          })
+          body: JSON.stringify(variantPatchBody)
         });
       }
 
@@ -216,7 +233,7 @@ export default function ProductsPage() {
           const updatedVariants = Array.isArray(p.variants)
             ? p.variants.map((v: any, idx: number) =>
                 (primaryVariant?.id ? v.id === primaryVariant.id : idx === 0)
-                  ? { ...v, vendor_price: numPrice, selling_price: sellingPrice, mrp: targetMrp, is_active: editActive }
+                  ? { ...v, vendor_price: numPrice, selling_price: nextSelling, mrp: nextMrp, is_active: editActive }
                   : v
               )
             : p.variants;
@@ -224,8 +241,8 @@ export default function ProductsPage() {
             ...p,
             price: numPrice,
             vendor_price: numPrice,
-            selling_price: sellingPrice,
-            mrp: targetMrp,
+            selling_price: nextSelling,
+            mrp: nextMrp,
             variants: updatedVariants,
             is_active: editActive,
             active: editActive,
