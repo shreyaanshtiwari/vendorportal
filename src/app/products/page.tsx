@@ -627,7 +627,7 @@ export default function ProductsPage() {
                             onMouseLeave={(e) => (e.currentTarget.style.background = 'none')}
                           >
                             <Boxes size={15} color="#d97706" />
-                            View Stock Status (Inventory)
+                            Manage Stock (Inventory)
                           </Link>
 
                           <button
@@ -803,7 +803,7 @@ export default function ProductsPage() {
 
               <div style={{ padding: '10px 12px', background: '#fffbeb', borderRadius: '10px', border: '1px solid #fde68a', fontSize: '12px', color: '#92400e', display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <Boxes size={16} color="#d97706" style={{ flexShrink: 0 }} />
-                <span>Product stock & quantity is managed in the <strong>Inventory</strong> section.</span>
+                <span>You can update or restock quantities anytime in the <Link href={`/inventory?search=${encodeURIComponent(editingProduct.name)}`} style={{ color: '#92400e', fontWeight: 700, textDecoration: 'underline' }}>Inventory</Link> section.</span>
               </div>
 
               {/* Action Buttons */}

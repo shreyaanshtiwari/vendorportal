@@ -96,6 +96,7 @@ export default function AddProductPage() {
     category_id: '',
     region: '',
     vendor_price: '',
+    stock: '',
   });
 
   useEffect(() => {
@@ -198,6 +199,7 @@ export default function AddProductPage() {
       const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(resolvedRegionValue);
 
       // Authoritative backend product creation enforces Manager/Owner role and vendor status
+      const parsedStock = form.stock.trim() !== '' ? Math.max(0, Math.floor(Number(form.stock))) : 0;
       await fetchApi('/vendor/products', {
         method: 'POST',
         body: JSON.stringify({
@@ -205,7 +207,7 @@ export default function AddProductPage() {
           ...(form.category_id ? { category_id: form.category_id } : {}),
           ...(isUuid ? { region_id: resolvedRegionValue } : { region: regionInput }),
           vendor_price: costPrice,
-          stock: 0,
+          stock: Number.isFinite(parsedStock) ? parsedStock : 0,
         }),
       });
 
@@ -334,6 +336,21 @@ export default function AddProductPage() {
             />
             <span style={{ fontSize: '12px', color: 'var(--royal-text-gray)' }}>
               Your exact payout price. Customer selling price is reviewed by admin.
+            </span>
+          </div>
+          <div style={{ flex: '1 1 160px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+            <label style={{ fontSize: '14px', fontWeight: 600, color: 'var(--royal-text-dark)' }}>Initial Stock (Units)</label>
+            <input 
+              type="number" 
+              min="0"
+              step="1"
+              placeholder="e.g. 25" 
+              value={form.stock}
+              onChange={(e) => handleChange('stock', e.target.value)}
+              style={inputStyle}
+            />
+            <span style={{ fontSize: '12px', color: 'var(--royal-text-gray)' }}>
+              Optional starting units (can be updated anytime in Inventory).
             </span>
           </div>
         </div>

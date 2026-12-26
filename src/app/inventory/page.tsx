@@ -6,8 +6,8 @@ import { useSearchParams } from 'next/navigation';
 import { 
   Boxes, 
   Search, 
-  Filter, 
   Plus, 
+  Minus,
   Loader2, 
   CheckCircle, 
   AlertTriangle, 
@@ -16,7 +16,7 @@ import {
   X, 
   ShieldCheck,
   Package,
-  Store
+  Save
 } from 'lucide-react';
 import { fetchApi } from '../../lib/api';
 import { supabase } from '../../lib/supabase';
@@ -49,6 +49,21 @@ function InventoryContent() {
   const [searchQuery, setSearchQuery] = useState(initialSearch);
   const [filterTab, setFilterTab] = useState<'all' | 'in_stock' | 'low_stock' | 'out_of_stock'>('all');
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [draftStocks, setDraftStocks] = useState<Record<string, number>>({});
+  const [savingId, setSavingId] = useState<string | null>(null);
+  const [toastMsg, setToastMsg] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
+
+  // Quick Restock / Adjust Modal
+  const [adjustItem, setAdjustItem] = useState<InventoryItem | null>(null);
+  const [adjustMode, setAdjustMode] = useState<'ADD' | 'SET'>('ADD');
+  const [adjustAmount, setAdjustAmount] = useState('20');
+  const [adjustReason, setAdjustReason] = useState('Fresh batch prepared');
+  const [adjustSaving, setAdjustSaving] = useState(false);
+
+  const showToast = (text: string, type: 'success' | 'error' = 'success') => {
+    setToastMsg({ text, type });
+    setTimeout(() => setToastMsg(null), 3500);
+  };
 
   const loadInventory = async (isManualRefresh = false) => {
     if (isManualRefresh) setIsRefreshing(true);
@@ -122,6 +137,11 @@ function InventoryContent() {
       }
 
       setItems(list);
+      const initialDrafts: Record<string, number> = {};
+      list.forEach((it) => {
+        initialDrafts[it.id] = it.stock;
+      });
+      setDraftStocks(initialDrafts);
     } catch (err: any) {
       console.error('Failed to load inventory:', err);
       setError(err.message || 'Failed to load inventory items.');
@@ -134,6 +154,89 @@ function InventoryContent() {
   useEffect(() => {
     loadInventory();
   }, []);
+
+  const persistVariantStock = async (item: InventoryItem, nextStock: number, reasonText: string) => {
+    const cleanStock = Math.max(0, Math.floor(Number(nextStock)));
+    if (!Number.isFinite(cleanStock)) {
+      throw new Error('Please enter a valid non-negative stock quantity.');
+    }
+
+    let targetVariantId = item.variant_id;
+    if (!targetVariantId) {
+      const { data: vRows } = await supabase
+        .from('product_variants')
+        .select('id')
+        .eq('product_id', item.id)
+        .order('is_default', { ascending: false })
+        .limit(1);
+      targetVariantId = vRows?.[0]?.id;
+    }
+
+    if (!targetVariantId) {
+      throw new Error('No product variant found for this item. Please refresh and try again.');
+    }
+
+    await fetchApi(`/vendor/catalog/variants/${targetVariantId}/stock`, {
+      method: 'PATCH',
+      body: JSON.stringify({
+        stock_quantity: cleanStock,
+        reason: reasonText.trim() || 'Vendor inventory stock update',
+      }),
+    });
+
+    setItems((prev) =>
+      prev.map((it) =>
+        it.id === item.id ? { ...it, variant_id: targetVariantId, stock: cleanStock } : it,
+      ),
+    );
+    setDraftStocks((prev) => ({ ...prev, [item.id]: cleanStock }));
+  };
+
+  const handleSaveInlineStock = async (item: InventoryItem) => {
+    const nextQty = draftStocks[item.id] ?? item.stock;
+    setSavingId(item.id);
+    try {
+      await persistVariantStock(item, nextQty, 'Manual stock adjustment from Vendor Portal');
+      showToast(`Stock for "${item.name}" updated to ${Math.max(0, Math.floor(nextQty))} units.`);
+    } catch (err: any) {
+      setDraftStocks((prev) => ({ ...prev, [item.id]: item.stock }));
+      showToast(err?.message || 'Failed to update stock quantity.', 'error');
+    } finally {
+      setSavingId(null);
+    }
+  };
+
+  const openAdjustModal = (item: InventoryItem) => {
+    setAdjustItem(item);
+    setAdjustMode('ADD');
+    setAdjustAmount('20');
+    setAdjustReason('Fresh batch prepared');
+  };
+
+  const handleConfirmModalAdjust = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!adjustItem) return;
+    const parsed = Math.floor(Number(adjustAmount));
+    if (!Number.isFinite(parsed) || parsed < 0) {
+      showToast('Please enter a valid quantity (0 or greater).', 'error');
+      return;
+    }
+    const targetQty = adjustMode === 'ADD' ? adjustItem.stock + parsed : parsed;
+    setAdjustSaving(true);
+    try {
+      await persistVariantStock(
+        adjustItem,
+        targetQty,
+        adjustReason || (adjustMode === 'ADD' ? `Restocked +${parsed} units` : `Set stock to ${targetQty} units`),
+      );
+      showToast(`Stock for "${adjustItem.name}" updated to ${targetQty} units.`);
+      setAdjustItem(null);
+    } catch (err: any) {
+      showToast(err?.message || 'Failed to update stock quantity.', 'error');
+    } finally {
+      setAdjustSaving(false);
+    }
+  };
 
   // Summary Metrics
   const metrics = useMemo(() => {
@@ -164,8 +267,31 @@ function InventoryContent() {
   }, [items, searchQuery, filterTab]);
 
   return (
-    <div style={{ width: '100%', maxWidth: '1200px', margin: '0 auto', paddingBottom: '60px' }}>
+    <div style={{ width: '100%', maxWidth: '1200px', margin: '0 auto', paddingBottom: '60px', position: 'relative' }}>
       
+      {/* Toast Notification */}
+      {toastMsg && (
+        <div style={{
+          position: 'fixed',
+          top: '20px',
+          right: '20px',
+          zIndex: 9999,
+          display: 'flex',
+          alignItems: 'center',
+          gap: '10px',
+          padding: '12px 18px',
+          borderRadius: '12px',
+          background: toastMsg.type === 'success' ? '#065f46' : '#991b1b',
+          color: 'white',
+          boxShadow: '0 10px 25px rgba(0,0,0,0.2)',
+          fontSize: '13.5px',
+          fontWeight: 600,
+        }}>
+          {toastMsg.type === 'success' ? <CheckCircle size={18} /> : <AlertTriangle size={18} />}
+          <span>{toastMsg.text}</span>
+        </div>
+      )}
+
       {/* Header & Page Title */}
       <div style={{ 
         display: 'flex', 
@@ -178,23 +304,23 @@ function InventoryContent() {
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <h1 style={{ fontSize: '24px', fontWeight: 700, color: 'var(--royal-text-dark)', margin: 0 }}>
-              Inventory & Stock Status
+              Inventory & Stock Management
             </h1>
             <span style={{ 
               fontSize: '11px', 
               fontWeight: 700, 
-              background: '#eff6ff', 
-              color: '#2563eb', 
+              background: '#ecfdf5', 
+              color: '#059669', 
               padding: '3px 8px', 
               borderRadius: '6px',
               textTransform: 'uppercase',
               letterSpacing: '0.5px'
             }}>
-              Live View
+              Live Sync
             </span>
           </div>
           <p style={{ fontSize: '13px', color: 'var(--royal-text-gray)', margin: '4px 0 0' }}>
-            Monitor available stock quantities currently held and allocated by SwadDesh Admin.
+            Update and monitor available stock quantities across all your listed products.
           </p>
         </div>
 
@@ -254,22 +380,22 @@ function InventoryContent() {
         </div>
       </div>
 
-      {/* Admin Allocation Notice */}
+      {/* Live Stock Control Info Banner */}
       <div style={{
         padding: '12px 16px',
-        background: '#fffbeb',
-        border: '1px solid #fde68a',
+        background: '#f0fdf4',
+        border: '1px solid #bbf7d0',
         borderRadius: '12px',
         display: 'flex',
         alignItems: 'center',
         gap: '12px',
         marginBottom: '20px',
         fontSize: '13px',
-        color: '#92400e'
+        color: '#166534'
       }}>
-        <ShieldCheck size={20} color="#d97706" style={{ flexShrink: 0 }} />
+        <ShieldCheck size={20} color="#16a34a" style={{ flexShrink: 0 }} />
         <div>
-          <strong>Admin Managed Inventory:</strong> Product stock quantities are managed and allocated directly through the <strong>SwadDesh Admin Portal</strong>. If you need stock re-allocations or batch updates, please coordinate with SwadDesh Admin.
+          <strong>Vendor Inventory Control Enabled:</strong> Use the steppers or <strong>Restock</strong> button on any product below to update available units. Changes are logged cleanly and synced live across SwadDesh.
         </div>
       </div>
 
@@ -475,7 +601,7 @@ function InventoryContent() {
             {searchQuery ? 'No matching products found' : 'No inventory items listed'}
           </h3>
           <p style={{ margin: '0 0 16px', fontSize: '13px', color: 'var(--royal-text-gray)' }}>
-            {searchQuery ? 'Try clearing your search query.' : 'First list a product in your catalog. Admin will then allocate stock for it.'}
+            {searchQuery ? 'Try clearing your search query.' : 'Add your first product in My Products to start managing stock levels.'}
           </p>
           {!searchQuery && (
             <Link href="/products/add" style={{
@@ -496,7 +622,7 @@ function InventoryContent() {
         </div>
       )}
 
-      {/* Inventory Items List (Read-Only) */}
+      {/* Inventory Items List (Interactive Stock Management) */}
       {!isLoading && !error && filteredItems.length > 0 && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
           {filteredItems.map(item => {
@@ -505,6 +631,9 @@ function InventoryContent() {
             const statusBg = isOutOfStock ? '#fee2e2' : isLowStock ? '#fef3c7' : '#dcfce7';
             const statusColor = isOutOfStock ? '#dc2626' : isLowStock ? '#d97706' : '#16a34a';
             const statusLabel = isOutOfStock ? 'Out of Stock (0)' : isLowStock ? `Low Stock (${item.stock})` : 'In Stock';
+            const draftQty = draftStocks[item.id] ?? item.stock;
+            const isDirty = draftQty !== item.stock;
+            const isSaving = savingId === item.id;
 
             return (
               <div 
@@ -560,7 +689,7 @@ function InventoryContent() {
                       </span>
                     </div>
 
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '4px', fontSize: '12px', color: 'var(--royal-text-gray)' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '4px', fontSize: '12px', color: 'var(--royal-text-gray)', flexWrap: 'wrap' }}>
                       <span>SKU: {item.sku || 'STD'}</span>
                       <span>•</span>
                       <span>Your Cost: ₹{item.price}</span>
@@ -572,42 +701,268 @@ function InventoryContent() {
                   </div>
                 </div>
 
-                {/* Stock Units (Read-Only Display - Right) */}
+                {/* Stock Controls (Right) */}
                 <div style={{ 
                   display: 'flex', 
                   alignItems: 'center', 
-                  gap: '16px', 
+                  gap: '10px', 
                   flexWrap: 'wrap',
                   justifyContent: 'flex-end'
                 }}>
-                  <div style={{ textAlign: 'right' }}>
-                    <div style={{ fontSize: '20px', fontWeight: 800, color: 'var(--royal-text-dark)' }}>
-                      {item.stock} <span style={{ fontSize: '12px', fontWeight: 600, color: 'var(--royal-text-gray)' }}>units</span>
-                    </div>
-                    <div style={{ fontSize: '11px', color: '#94a3b8', marginTop: '2px' }}>
-                      Allocated by Admin
-                    </div>
+                  <div style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    border: '1.5px solid var(--royal-border)',
+                    borderRadius: '10px',
+                    background: 'white',
+                    overflow: 'hidden',
+                    height: '38px'
+                  }}>
+                    <button
+                      type="button"
+                      onClick={() => setDraftStocks((prev) => ({ ...prev, [item.id]: Math.max(0, (prev[item.id] ?? item.stock) - 1) }))}
+                      disabled={isSaving || draftQty <= 0}
+                      title="Decrease by 1"
+                      style={{
+                        width: '34px',
+                        height: '100%',
+                        border: 'none',
+                        background: '#faf6f0',
+                        color: 'var(--royal-text-dark)',
+                        cursor: isSaving || draftQty <= 0 ? 'not-allowed' : 'pointer',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        opacity: draftQty <= 0 ? 0.4 : 1,
+                      }}
+                    >
+                      <Minus size={14} />
+                    </button>
+                    <input
+                      type="number"
+                      min="0"
+                      value={draftQty}
+                      disabled={isSaving}
+                      onChange={(e) => {
+                        const raw = e.target.value;
+                        const val = raw === '' ? 0 : Math.max(0, Math.floor(Number(raw) || 0));
+                        setDraftStocks((prev) => ({ ...prev, [item.id]: val }));
+                      }}
+                      style={{
+                        width: '62px',
+                        height: '100%',
+                        border: 'none',
+                        borderLeft: '1px solid var(--royal-border)',
+                        borderRight: '1px solid var(--royal-border)',
+                        textAlign: 'center',
+                        fontSize: '14px',
+                        fontWeight: 700,
+                        color: 'var(--royal-text-dark)',
+                        outline: 'none',
+                      }}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setDraftStocks((prev) => ({ ...prev, [item.id]: (prev[item.id] ?? item.stock) + 1 }))}
+                      disabled={isSaving}
+                      title="Increase by 1"
+                      style={{
+                        width: '34px',
+                        height: '100%',
+                        border: 'none',
+                        background: '#faf6f0',
+                        color: 'var(--royal-text-dark)',
+                        cursor: isSaving ? 'not-allowed' : 'pointer',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                      }}
+                    >
+                      <Plus size={14} />
+                    </button>
                   </div>
 
-                  <div style={{ 
-                    padding: '8px 14px', 
-                    borderRadius: '10px', 
-                    background: statusBg, 
-                    color: statusColor, 
-                    fontWeight: 700, 
-                    fontSize: '12px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '6px'
-                  }}>
-                    {isOutOfStock ? <XCircle size={15} /> : isLowStock ? <AlertTriangle size={15} /> : <CheckCircle size={15} />}
-                    {statusLabel}
-                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleSaveInlineStock(item)}
+                    disabled={isSaving || !isDirty}
+                    style={{
+                      height: '38px',
+                      padding: '0 14px',
+                      borderRadius: '10px',
+                      border: 'none',
+                      background: isDirty ? 'var(--royal-maroon)' : '#e2e8f0',
+                      color: isDirty ? 'white' : '#64748b',
+                      fontSize: '13px',
+                      fontWeight: 600,
+                      cursor: isSaving || !isDirty ? 'not-allowed' : 'pointer',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '6px',
+                      transition: 'all 0.15s ease',
+                    }}
+                  >
+                    {isSaving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
+                    {isSaving ? 'Saving...' : 'Save'}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => openAdjustModal(item)}
+                    disabled={isSaving}
+                    style={{
+                      height: '38px',
+                      padding: '0 14px',
+                      borderRadius: '10px',
+                      border: '1.5px solid var(--royal-maroon)',
+                      background: 'white',
+                      color: 'var(--royal-maroon)',
+                      fontSize: '13px',
+                      fontWeight: 600,
+                      cursor: isSaving ? 'not-allowed' : 'pointer',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '6px',
+                    }}
+                  >
+                    <Plus size={14} /> Restock
+                  </button>
                 </div>
 
               </div>
             );
           })}
+        </div>
+      )}
+
+      {/* Batch Restock / Adjust Stock Modal */}
+      {adjustItem && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(0,0,0,0.45)',
+            backdropFilter: 'blur(3px)',
+            zIndex: 1000,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '16px',
+          }}
+          onClick={() => !adjustSaving && setAdjustItem(null)}
+        >
+          <div
+            style={{
+              background: 'white',
+              borderRadius: '16px',
+              maxWidth: '420px',
+              width: '100%',
+              padding: '24px',
+              boxShadow: '0 20px 40px rgba(0,0,0,0.16)',
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '16px' }}>
+              <div>
+                <h3 style={{ margin: 0, fontSize: '18px', fontWeight: 700, color: 'var(--royal-text-dark)' }}>
+                  Update Stock Level
+                </h3>
+                <p style={{ margin: '4px 0 0', fontSize: '13px', color: 'var(--royal-text-gray)' }}>
+                  {adjustItem.name} (Current: <strong>{adjustItem.stock} units</strong>)
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAdjustItem(null)}
+                disabled={adjustSaving}
+                style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#94a3b8', padding: '4px' }}
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            <form onSubmit={handleConfirmModalAdjust} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+                <button
+                  type="button"
+                  onClick={() => setAdjustMode('ADD')}
+                  style={{
+                    padding: '10px',
+                    borderRadius: '10px',
+                    border: adjustMode === 'ADD' ? '1.5px solid var(--royal-maroon)' : '1px solid #cbd5e1',
+                    background: adjustMode === 'ADD' ? '#fdf2f2' : 'white',
+                    color: adjustMode === 'ADD' ? 'var(--royal-maroon)' : '#475569',
+                    fontWeight: 700,
+                    fontSize: '13px',
+                    cursor: 'pointer',
+                  }}
+                >
+                  + Add New Units
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAdjustMode('SET')}
+                  style={{
+                    padding: '10px',
+                    borderRadius: '10px',
+                    border: adjustMode === 'SET' ? '1.5px solid var(--royal-maroon)' : '1px solid #cbd5e1',
+                    background: adjustMode === 'SET' ? '#fdf2f2' : 'white',
+                    color: adjustMode === 'SET' ? 'var(--royal-maroon)' : '#475569',
+                    fontWeight: 700,
+                    fontSize: '13px',
+                    cursor: 'pointer',
+                  }}
+                >
+                  Set Exact Quantity
+                </button>
+              </div>
+
+              <div>
+                <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#475569', textTransform: 'uppercase', marginBottom: '6px' }}>
+                  {adjustMode === 'ADD' ? 'Units to Add' : 'New Total Units'}
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  required
+                  value={adjustAmount}
+                  onChange={(e) => setAdjustAmount(e.target.value)}
+                  style={{ width: '100%', padding: '10px 14px', borderRadius: '10px', border: '1px solid #cbd5e1', fontSize: '14px', boxSizing: 'border-box' }}
+                />
+              </div>
+
+              <div>
+                <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#475569', textTransform: 'uppercase', marginBottom: '6px' }}>
+                  Reason / Batch Note
+                </label>
+                <input
+                  type="text"
+                  value={adjustReason}
+                  onChange={(e) => setAdjustReason(e.target.value)}
+                  placeholder="e.g. Fresh batch prepared"
+                  style={{ width: '100%', padding: '10px 14px', borderRadius: '10px', border: '1px solid #cbd5e1', fontSize: '14px', boxSizing: 'border-box' }}
+                />
+              </div>
+
+              <div style={{ display: 'flex', gap: '10px', marginTop: '6px' }}>
+                <button
+                  type="button"
+                  onClick={() => setAdjustItem(null)}
+                  disabled={adjustSaving}
+                  style={{ flex: 1, padding: '10px', borderRadius: '10px', border: '1px solid #cbd5e1', background: 'white', fontWeight: 600, cursor: 'pointer' }}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={adjustSaving}
+                  style={{ flex: 1, padding: '10px', borderRadius: '10px', border: 'none', background: 'var(--royal-maroon)', color: 'white', fontWeight: 600, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}
+                >
+                  {adjustSaving ? <Loader2 size={15} className="animate-spin" /> : 'Confirm Update'}
+                </button>
+              </div>
+            </form>
+          </div>
         </div>
       )}
 
