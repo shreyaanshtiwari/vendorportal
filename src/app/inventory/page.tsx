@@ -423,7 +423,7 @@ function InventoryContent() {
           <div>
             <div style={{ fontSize: '12px', fontWeight: 600, color: 'var(--royal-text-gray)' }}>Total Stock Units</div>
             <div style={{ fontSize: '22px', fontWeight: 800, color: 'var(--royal-text-dark)' }}>
-              {isLoading ? '...' : metrics.totalUnits}
+              {isLoading ? <Skeleton width="48px" height="24px" style={{ marginTop: '4px' }} /> : metrics.totalUnits}
             </div>
           </div>
         </div>
@@ -445,7 +445,7 @@ function InventoryContent() {
           <div>
             <div style={{ fontSize: '12px', fontWeight: 600, color: 'var(--royal-text-gray)' }}>Healthy Stock (&gt;10)</div>
             <div style={{ fontSize: '22px', fontWeight: 800, color: '#059669' }}>
-              {isLoading ? '...' : metrics.inStockCount}
+              {isLoading ? <Skeleton width="48px" height="24px" style={{ marginTop: '4px' }} /> : metrics.inStockCount}
             </div>
           </div>
         </div>
@@ -467,7 +467,7 @@ function InventoryContent() {
           <div>
             <div style={{ fontSize: '12px', fontWeight: 600, color: 'var(--royal-text-gray)' }}>Low Stock (≤ 10)</div>
             <div style={{ fontSize: '22px', fontWeight: 800, color: '#d97706' }}>
-              {isLoading ? '...' : metrics.lowStockCount}
+              {isLoading ? <Skeleton width="48px" height="24px" style={{ marginTop: '4px' }} /> : metrics.lowStockCount}
             </div>
           </div>
         </div>
@@ -489,7 +489,7 @@ function InventoryContent() {
           <div>
             <div style={{ fontSize: '12px', fontWeight: 600, color: 'var(--royal-text-gray)' }}>Out of Stock (0)</div>
             <div style={{ fontSize: '22px', fontWeight: 800, color: '#dc2626' }}>
-              {isLoading ? '...' : metrics.outOfStockCount}
+              {isLoading ? <Skeleton width="48px" height="24px" style={{ marginTop: '4px' }} /> : metrics.outOfStockCount}
             </div>
           </div>
         </div>
@@ -976,8 +976,28 @@ function InventoryContent() {
 export default function InventoryPage() {
   return (
     <Suspense fallback={
-      <div style={{ padding: '40px', display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '300px' }}>
-        <Loader2 size={32} className="animate-spin" color="var(--royal-maroon)" />
+      <div style={{ padding: '24px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '14px' }}>
+          {[1, 2, 3, 4].map((i) => (
+            <div key={i} className="royal-card" style={{ padding: '16px', display: 'flex', gap: '14px', alignItems: 'center' }}>
+              <Skeleton width="46px" height="46px" borderRadius="12px" />
+              <div style={{ flex: 1 }}>
+                <Skeleton width="65%" height="12px" style={{ marginBottom: '8px' }} />
+                <Skeleton width="40%" height="22px" />
+              </div>
+            </div>
+          ))}
+        </div>
+        {[1, 2, 3].map((row) => (
+          <div key={row} className="royal-card" style={{ padding: '16px', display: 'flex', alignItems: 'center', gap: '14px' }}>
+            <Skeleton width="70px" height="70px" borderRadius="12px" />
+            <div style={{ flex: 1 }}>
+              <Skeleton width="45%" height="18px" style={{ marginBottom: '8px' }} />
+              <Skeleton width="25%" height="12px" />
+            </div>
+            <Skeleton width="140px" height="38px" borderRadius="10px" />
+          </div>
+        ))}
       </div>
     }>
       <InventoryContent />

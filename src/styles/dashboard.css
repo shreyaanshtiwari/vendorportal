@@ -707,7 +707,14 @@
 }
 
 .skeleton-loader {
-  background: linear-gradient(90deg, #fdf8f5 25%, #f5e6de 50%, #fdf8f5 75%);
+  background: linear-gradient(90deg, #f6f0e6 25%, #ece1cf 50%, #f6f0e6 75%);
+  background-size: 200% 100%;
+  animation: skeleton-shimmer 1.5s infinite ease-in-out;
+  border-radius: 8px;
+}
+
+.skeleton-loader-dark {
+  background: linear-gradient(90deg, rgba(255, 252, 245, 0.08) 25%, rgba(201, 161, 74, 0.22) 50%, rgba(255, 252, 245, 0.08) 75%);
   background-size: 200% 100%;
   animation: skeleton-shimmer 1.5s infinite ease-in-out;
   border-radius: 8px;

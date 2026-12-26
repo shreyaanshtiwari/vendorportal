@@ -6,6 +6,7 @@ import {
   Send, Loader2, CheckCircle2, AlertCircle, Phone, Mail
 } from 'lucide-react';
 import { fetchApi } from '../../lib/api';
+import { Skeleton } from '../../components/ui/Skeleton';
 
 interface FaqItem {
   q: string;
@@ -285,7 +286,11 @@ export default function SupportPage() {
             Vendor Help Center FAQs
           </h4>
           {loadingFaqs ? (
-            <p style={{ color: 'var(--royal-text-gray)', fontSize: '13.5px' }}>Loading FAQs...</p>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+              {[1, 2, 3, 4].map((i) => (
+                <Skeleton key={i} width="100%" height="52px" borderRadius="10px" />
+              ))}
+            </div>
           ) : faqs.length === 0 ? (
             <p style={{ color: 'var(--royal-text-gray)', fontSize: '13.5px' }}>No FAQs published yet. Please raise a ticket above for help.</p>
           ) : (

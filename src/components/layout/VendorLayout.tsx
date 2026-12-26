@@ -28,6 +28,7 @@ import {
   Users
 } from 'lucide-react';
 import '../../styles/layout.css';
+import { VendorPortalSkeleton } from '../ui/Skeleton';
 
 interface VendorLayoutProps {
   children: React.ReactNode;
@@ -270,13 +271,13 @@ const VendorLayout: React.FC<VendorLayoutProps> = ({ children }) => {
   }, [pathname, router]);
 
   // Don't render layout elements for auth pages
-  if (isLoginPage || isRegisterPage) {
+  if (isLoginPage || isRegisterPage || isResetPasswordPage) {
     return <>{children}</>;
   }
 
-  // Prevent flash of content before auth check completes
-  if (isAuthenticated === null && pathname !== '/login' && pathname !== '/register') {
-    return <div style={{ height: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--royal-cream)' }}>Loading...</div>;
+  // Show full layout skeleton while auth check completes (e.g. during hard refresh Ctrl+Shift+R)
+  if (isAuthenticated === null && pathname !== '/login' && pathname !== '/register' && pathname !== '/reset-password') {
+    return <VendorPortalSkeleton />;
   }
 
   return (

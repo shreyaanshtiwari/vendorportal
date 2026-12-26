@@ -2,9 +2,10 @@
 
 import React, { useState, useEffect, useCallback } from 'react';
 import {
-  Users, UserPlus, Trash2, Shield, Mail, Loader2, CheckCircle2, AlertCircle
+  Users, UserPlus, Trash2, Shield, Mail, CheckCircle2, AlertCircle
 } from 'lucide-react';
 import { fetchApi } from '../../lib/api';
+import { Skeleton } from '../../components/ui/Skeleton';
 
 interface VendorMember {
   id: string;
@@ -197,8 +198,28 @@ export default function TeamMembersPage() {
           Active Store Members ({members.length})
         </h3>
         {isLoading ? (
-          <div style={{ padding: '32px', textAlign: 'center', color: 'var(--royal-text-gray)' }}>
-            <Loader2 size={24} className="animate-spin" style={{ margin: '0 auto 8px' }} /> Loading roster...
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            {[1, 2, 3].map((i) => (
+              <div
+                key={i}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '12px',
+                  padding: '12px 14px',
+                  borderRadius: '10px',
+                  border: '1px solid var(--royal-border, #f3e8dd)',
+                  background: '#fff',
+                }}
+              >
+                <div style={{ flex: 1 }}>
+                  <Skeleton width="160px" height="15px" style={{ marginBottom: '6px' }} />
+                  <Skeleton width="210px" height="12px" />
+                </div>
+                <Skeleton width="76px" height="26px" borderRadius="16px" />
+              </div>
+            ))}
           </div>
         ) : members.length === 0 ? (
           <div style={{ padding: '24px', textAlign: 'center', color: 'var(--royal-text-gray)', fontSize: '13.5px' }}>

@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { User, Phone, Mail, MapPin, Briefcase, Clock, Loader2, Store, Camera, ShieldCheck, Landmark } from 'lucide-react';
 import { fetchApi } from '../../../lib/api';
+import { Skeleton } from '../../../components/ui/Skeleton';
 import { uploadVendorImage } from '../../../lib/upload';
 import {
   unwrapProfile,
@@ -167,9 +168,26 @@ export default function EditProfilePage() {
 
   if (isLoading) {
     return (
-      <div style={{ display: 'flex', justifyContent: 'center', padding: '80px 0' }}>
-        <Loader2 size={28} color="var(--royal-maroon)" style={{ animation: 'spin 1s linear infinite' }} />
-        <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
+      <div style={{ width: '100%', maxWidth: '800px', margin: '0 auto', paddingBottom: '80px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
+        <div className="desktop-only" style={{ marginBottom: '8px' }}>
+          <Skeleton width="180px" height="28px" style={{ marginBottom: '8px' }} />
+          <Skeleton width="250px" height="14px" />
+        </div>
+        <div className="royal-card" style={{ padding: '24px', display: 'flex', flexDirection: 'column', gap: '18px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
+            <Skeleton width="84px" height="84px" borderRadius="50%" />
+            <div style={{ flex: 1 }}>
+              <Skeleton width="170px" height="16px" style={{ marginBottom: '8px' }} />
+              <Skeleton width="120px" height="12px" />
+            </div>
+          </div>
+          {[1, 2, 3, 4, 5].map((i) => (
+            <div key={i}>
+              <Skeleton width="110px" height="13px" style={{ marginBottom: '8px' }} />
+              <Skeleton width="100%" height="44px" borderRadius="10px" />
+            </div>
+          ))}
+        </div>
       </div>
     );
   }

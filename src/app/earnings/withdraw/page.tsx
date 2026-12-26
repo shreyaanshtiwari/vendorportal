@@ -3,9 +3,10 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import {
-  Landmark, ArrowRight, IndianRupee, ShieldCheck, Loader2, CheckCircle2, AlertCircle, Clock
+  Landmark, ArrowRight, IndianRupee, ShieldCheck, CheckCircle2, AlertCircle, Clock
 } from 'lucide-react';
 import { fetchApi } from '../../../lib/api';
+import { Skeleton } from '../../../components/ui/Skeleton';
 
 interface PayoutRequestItem {
   event_id: string;
@@ -90,9 +91,17 @@ export default function WithdrawEarningsPage() {
 
   if (isLoading) {
     return (
-      <div style={{ padding: '48px 24px', textAlign: 'center', color: 'var(--royal-text-gray)' }}>
-        <Loader2 size={28} className="animate-spin" style={{ margin: '0 auto 10px' }} />
-        Loading payout details...
+      <div style={{ padding: '24px', maxWidth: '640px', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '20px' }}>
+        <div className="royal-card" style={{ padding: '24px', display: 'flex', flexDirection: 'column', gap: '18px' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px' }}>
+            <Skeleton width="180px" height="24px" />
+            <Skeleton width="280px" height="14px" />
+          </div>
+          <Skeleton width="100%" height="84px" borderRadius="12px" />
+          <Skeleton width="100%" height="48px" borderRadius="10px" />
+          <Skeleton width="100%" height="48px" borderRadius="10px" />
+          <Skeleton width="100%" height="46px" borderRadius="10px" />
+        </div>
       </div>
     );
   }
