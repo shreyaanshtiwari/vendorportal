@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { Search, Filter, MoreVertical, Plus, Loader2, Edit3, Trash2, Pause, Play, X, CheckCircle, AlertCircle, Boxes } from 'lucide-react';
+import { Search, Filter, MoreVertical, Plus, Loader2, Edit3, Trash2, X, CheckCircle, AlertCircle, Boxes } from 'lucide-react';
 import Image from 'next/image';
 import { fetchApi } from '../../lib/api';
 import { supabase } from '../../lib/supabase';
@@ -20,10 +20,9 @@ export default function ProductsPage() {
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
 
-  // Quick Edit Modal state (Listing & Price only - Stock is managed in Inventory)
+  // Quick Edit Modal state (Vendor Cost Price only - Stock is managed in Inventory, Listing Status by Admin)
   const [editingProduct, setEditingProduct] = useState<any | null>(null);
   const [editPrice, setEditPrice] = useState('');
-  const [editActive, setEditActive] = useState(true);
   const [modalSaving, setModalSaving] = useState(false);
   const [modalError, setModalError] = useState('');
 
@@ -138,12 +137,11 @@ export default function ProductsPage() {
     loadProducts();
   }, []);
 
-  // Open Edit Modal (Vendor Cost Price & Status only)
+  // Open Edit Modal (Vendor Cost Price only; Listing Status is controlled by Admin)
   const openEditModal = (product: any) => {
     const costValue = product.vendor_price ?? product.price;
     setEditingProduct(product);
     setEditPrice(costValue !== undefined && costValue !== null && costValue !== '' ? String(costValue) : '');
-    setEditActive(product.is_active ?? product.active ?? true);
     setModalError('');
     setOpenMenuId(null);
   };
@@ -162,12 +160,6 @@ export default function ProductsPage() {
     try {
       const numPrice = Number(editPrice);
       const isApproved = String(editingProduct.approval_status || '').toUpperCase() === 'APPROVED';
-
-      // Authoritative backend update enforces Manager/Owner role and vendor ownership
-      await fetchApi(`/vendor/catalog/products/${editingProduct.id}`, {
-        method: 'PATCH',
-        body: JSON.stringify({ is_active: editActive })
-      });
 
       let primaryVariant = Array.isArray(editingProduct.variants) && editingProduct.variants.length > 0
         ? (editingProduct.variants.find((v: any) => v.is_default) || editingProduct.variants[0])
@@ -196,7 +188,6 @@ export default function ProductsPage() {
 
       let variantPatchBody: Record<string, any> = {
         vendor_price: numPrice,
-        is_active: editActive,
       };
       let nextSelling: number | null = existingSelling;
       let nextMrp: number | null = existingMrp;
@@ -227,13 +218,13 @@ export default function ProductsPage() {
         });
       }
 
-      // 3. Update in local state only after authoritative backend persistence succeeded
+      // Update in local state only after authoritative backend persistence succeeded
       setProducts(prev => prev.map(p => {
         if (p.id === editingProduct.id) {
           const updatedVariants = Array.isArray(p.variants)
             ? p.variants.map((v: any, idx: number) =>
                 (primaryVariant?.id ? v.id === primaryVariant.id : idx === 0)
-                  ? { ...v, vendor_price: numPrice, selling_price: nextSelling, mrp: nextMrp, is_active: editActive }
+                  ? { ...v, vendor_price: numPrice, selling_price: nextSelling, mrp: nextMrp }
                   : v
               )
             : p.variants;
@@ -244,57 +235,18 @@ export default function ProductsPage() {
             selling_price: nextSelling,
             mrp: nextMrp,
             variants: updatedVariants,
-            is_active: editActive,
-            active: editActive,
-            status: editActive ? 'Active' : 'Inactive'
           };
         }
         return p;
       }));
 
-      showToast(`Listing details for "${editingProduct.name}" updated!`);
+      showToast(`Cost price for "${editingProduct.name}" updated!`);
       setEditingProduct(null);
     } catch (err: any) {
       console.error('Error saving product changes:', err);
       setModalError(err.message || 'Only Managers or Owners can update catalog products.');
     } finally {
       setModalSaving(false);
-    }
-  };
-
-  // Toggle Active Status (Pause / Resume)
-  const handleToggleActive = async (product: any) => {
-    setOpenMenuId(null);
-    setActionLoadingId(product.id);
-
-    const currentActive = product.is_active ?? product.active ?? true;
-    const newActive = !currentActive;
-
-    try {
-      await fetchApi(`/vendor/catalog/products/${product.id}`, {
-        method: 'PATCH',
-        body: JSON.stringify({ is_active: newActive })
-      });
-
-      // 3. Update local state after authoritative persistence succeeds
-      setProducts(prev => prev.map(p => {
-        if (p.id === product.id) {
-          return {
-            ...p,
-            is_active: newActive,
-            active: newActive,
-            status: newActive ? 'Active' : 'Inactive'
-          };
-        }
-        return p;
-      }));
-
-      showToast(newActive ? `Listing for "${product.name}" activated!` : `Listing for "${product.name}" paused.`);
-    } catch (err: any) {
-      console.error('Error toggling product status:', err);
-      showToast(err?.message || 'Only Managers or Owners can change listing status.', 'error');
-    } finally {
-      setActionLoadingId(null);
     }
   };
 
@@ -544,7 +496,7 @@ export default function ProductsPage() {
                     {product.category && <p style={{ margin: '4px 0', fontSize: '12px', color: 'var(--royal-text-gray)' }}>{product.category}</p>}
                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '2px' }}>
                       <p style={{ margin: 0, fontSize: '12px', color: isItemActive ? '#059669' : '#94a3b8', fontWeight: 600 }}>
-                        • {isItemActive ? 'Listed on Website' : 'Paused / Hidden'}
+                        • {isItemActive ? 'Listed on Website' : 'Paused by Admin'}
                       </p>
                     </div>
                   </div>
@@ -619,7 +571,7 @@ export default function ProductsPage() {
                             onMouseLeave={(e) => (e.currentTarget.style.background = 'none')}
                           >
                             <Edit3 size={15} color="#3b82f6" />
-                            Edit Listing & Price
+                            Edit Cost Price
                           </button>
 
                           <Link
@@ -646,39 +598,6 @@ export default function ProductsPage() {
                             <Boxes size={15} color="#d97706" />
                             Manage Stock (Inventory)
                           </Link>
-
-                          <button
-                            onClick={() => handleToggleActive(product)}
-                            style={{
-                              display: 'flex',
-                              alignItems: 'center',
-                              gap: '10px',
-                              padding: '10px 12px',
-                              border: 'none',
-                              background: 'none',
-                              width: '100%',
-                              textAlign: 'left',
-                              fontSize: '13px',
-                              fontWeight: 500,
-                              color: '#1e293b',
-                              borderRadius: '8px',
-                              cursor: 'pointer'
-                            }}
-                            onMouseEnter={(e) => (e.currentTarget.style.background = '#f8fafc')}
-                            onMouseLeave={(e) => (e.currentTarget.style.background = 'none')}
-                          >
-                            {isItemActive ? (
-                              <>
-                                <Pause size={15} color="#d97706" />
-                                Pause Listing
-                              </>
-                            ) : (
-                              <>
-                                <Play size={15} color="#16a34a" />
-                                Activate Listing
-                              </>
-                            )}
-                          </button>
 
                           <div style={{ height: '1px', background: '#f1f5f9', margin: '4px 0' }} />
 
@@ -769,7 +688,7 @@ export default function ProductsPage() {
             {/* Modal Header */}
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '18px' }}>
               <div>
-                <h3 style={{ margin: 0, fontSize: '18px', fontWeight: 700, color: 'var(--royal-text-dark)' }}>Edit Listing & Price</h3>
+                <h3 style={{ margin: 0, fontSize: '18px', fontWeight: 700, color: 'var(--royal-text-dark)' }}>Edit Cost Price</h3>
                 <p style={{ margin: '4px 0 0', fontSize: '13px', color: 'var(--royal-text-gray)' }}>{editingProduct.name}</p>
               </div>
               <button 
@@ -802,20 +721,6 @@ export default function ProductsPage() {
                   placeholder="e.g. 300"
                   style={{ width: '100%', padding: '10px 14px', borderRadius: '10px', border: '1px solid #cbd5e1', fontSize: '14px' }}
                 />
-              </div>
-
-              <div>
-                <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#475569', textTransform: 'uppercase', marginBottom: '6px' }}>
-                  Listing Status
-                </label>
-                <select
-                  value={editActive ? 'active' : 'inactive'}
-                  onChange={(e) => setEditActive(e.target.value === 'active')}
-                  style={{ width: '100%', padding: '10px 14px', borderRadius: '10px', border: '1px solid #cbd5e1', fontSize: '14px', background: 'white' }}
-                >
-                  <option value="active">Active (Visible in store)</option>
-                  <option value="inactive">Paused (Hidden from store)</option>
-                </select>
               </div>
 
               <div style={{ padding: '10px 12px', background: '#fffbeb', borderRadius: '10px', border: '1px solid #fde68a', fontSize: '12px', color: '#92400e', display: 'flex', alignItems: 'center', gap: '8px' }}>
