@@ -180,13 +180,17 @@ export default function AddProductPage() {
       setError('Origin region / state is required');
       return;
     }
+    const costPrice = parseFloat(form.vendor_price);
+    if (!Number.isFinite(costPrice) || costPrice <= 0) {
+      setError('Please enter a valid cost price greater than ₹0');
+      return;
+    }
 
     setIsSubmitting(true);
     setError('');
     setSuccess('');
 
     try {
-      const costPrice = parseFloat(form.vendor_price) || 0;
       const cleanName = form.name.trim();
       const regionInput = form.region.trim();
       const matchedDb = findMatchingDbRegion(regionInput, regions);
@@ -318,14 +322,19 @@ export default function AddProductPage() {
             </select>
           </div>
           <div style={{ flex: '1 1 180px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-            <label style={{ fontSize: '14px', fontWeight: 600, color: 'var(--royal-text-dark)' }}>Your Cost Price (₹)</label>
+            <label style={{ fontSize: '14px', fontWeight: 600, color: 'var(--royal-text-dark)' }}>Your Cost Price (₹) *</label>
             <input 
               type="number" 
-              placeholder="e.g. 400" 
+              min="1"
+              step="0.01"
+              placeholder="e.g. 300" 
               value={form.vendor_price}
               onChange={(e) => handleChange('vendor_price', e.target.value)}
               style={inputStyle}
             />
+            <span style={{ fontSize: '12px', color: 'var(--royal-text-gray)' }}>
+              Your exact payout price. Customer selling price is reviewed by admin.
+            </span>
           </div>
         </div>
 

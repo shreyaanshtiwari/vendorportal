@@ -46,12 +46,69 @@ export default function ProductsPage() {
     return () => window.removeEventListener('click', handleGlobalClick);
   }, []);
 
+  const normalizeVendorProduct = (p: any) => {
+    const variants = Array.isArray(p?.variants) ? p.variants : [];
+    const defaultVariant =
+      variants.find((v: any) => v?.is_default) || variants[0] || null;
+    const primaryImg =
+      (Array.isArray(p?.images) &&
+        ((p.images.find((im: any) => im?.is_primary)?.image_url) ||
+          p.images[0]?.image_url)) ||
+      p?.image ||
+      p?.image_url ||
+      '/placeholder-sweet.png';
+    const vendorCost = Number(
+      p?.vendor_price ??
+        defaultVariant?.vendor_price ??
+        defaultVariant?.selling_price ??
+        p?.price ??
+        0,
+    );
+    const customerSelling = Number(
+      defaultVariant?.selling_price ?? p?.selling_price ?? p?.price ?? vendorCost,
+    );
+    const mrp = Number(
+      defaultVariant?.mrp ?? p?.original_price ?? p?.mrp ?? customerSelling,
+    );
+    const totalStock =
+      variants.length > 0
+        ? variants.reduce((sum: number, v: any) => sum + Number(v?.stock_quantity ?? 0), 0)
+        : Number(p?.stock ?? 0);
+
+    return {
+      ...p,
+      id: p.id,
+      name: p.name,
+      category:
+        typeof p.category === 'string'
+          ? p.category
+          : p.category?.name || p.category_id || '',
+      region:
+        typeof p.region === 'string'
+          ? p.region
+          : p.region?.state_name || p.region?.region_title || 'India',
+      vendor_price: Number.isFinite(vendorCost) ? vendorCost : 0,
+      price: Number.isFinite(vendorCost) ? vendorCost : 0,
+      selling_price: Number.isFinite(customerSelling) ? customerSelling : 0,
+      mrp: Number.isFinite(mrp) ? mrp : 0,
+      variants,
+      stock: Number.isFinite(totalStock) ? totalStock : 0,
+      approval_status: p.approval_status || 'PENDING',
+      status: p.is_active ?? p.active ?? true ? 'Active' : 'Inactive',
+      active: p.is_active ?? p.active ?? true,
+      is_active: p.is_active ?? p.active ?? true,
+      image: primaryImg,
+      image_url: primaryImg,
+    };
+  };
+
   const loadProducts = async () => {
     try {
       let list: any[] = [];
       try {
         const data = await fetchApi('/vendor/catalog/products').catch(() => fetchApi('/vendor/products'));
-        list = Array.isArray(data) ? data : (data?.products || []);
+        const rawList = Array.isArray(data) ? data : (data?.products || []);
+        list = rawList.map(normalizeVendorProduct);
       } catch (backendErr) {
         console.warn('Backend unavailable, querying Supabase directly:', backendErr);
       }
@@ -61,29 +118,12 @@ export default function ProductsPage() {
         if (vId) {
           const { data: supaProds } = await supabase
             .from('products')
-            .select('*, variants:product_variants(*), region:regions(*), images:product_images(*)')
+            .select('*, category:categories(id, name, slug), variants:product_variants(*), region:regions(*), images:product_images(*)')
             .eq('vendor_id', vId)
             .order('created_at', { ascending: false });
 
           if (supaProds && supaProds.length > 0) {
-            list = supaProds.map((p: any) => {
-              const primaryImg = (p.images || []).find((im: any) => im.is_primary)?.image_url || p.images?.[0]?.image_url || '';
-              return {
-                id: p.id,
-                name: p.name,
-                category: p.category_id,
-                region: p.region?.state_name || p.region?.region_title || 'India',
-                price: p.variants?.[0]?.vendor_price || p.variants?.[0]?.selling_price || 0,
-                variants: p.variants || [],
-                stock: p.variants?.[0]?.stock_quantity ?? 0,
-                approval_status: p.approval_status || 'PENDING',
-                status: p.is_active ? 'Active' : 'Inactive',
-                active: p.is_active ?? true,
-                is_active: p.is_active ?? true,
-                image: primaryImg || '/placeholder-sweet.png',
-                image_url: primaryImg || '/placeholder-sweet.png',
-              };
-            });
+            list = supaProds.map(normalizeVendorProduct);
           }
         }
       }
@@ -100,10 +140,11 @@ export default function ProductsPage() {
     loadProducts();
   }, []);
 
-  // Open Edit Modal (Price & Status only)
+  // Open Edit Modal (Vendor Cost Price & Status only)
   const openEditModal = (product: any) => {
+    const costValue = product.vendor_price ?? product.price;
     setEditingProduct(product);
-    setEditPrice(product.price ? product.price.toString() : '');
+    setEditPrice(costValue !== undefined && costValue !== null && costValue !== '' ? String(costValue) : '');
     setEditActive(product.is_active ?? product.active ?? true);
     setModalError('');
     setOpenMenuId(null);
@@ -113,7 +154,7 @@ export default function ProductsPage() {
   const handleSaveProductEdit = async () => {
     if (!editingProduct) return;
     if (!editPrice || Number(editPrice) <= 0) {
-      setModalError('Please enter a valid price greater than 0.');
+      setModalError('Please enter a valid cost price greater than 0.');
       return;
     }
 
@@ -122,7 +163,7 @@ export default function ProductsPage() {
 
     try {
       const numPrice = Number(editPrice);
-      const sellingPrice = Math.round(numPrice * 1.2);
+      const isApproved = String(editingProduct.approval_status || '').toUpperCase() === 'APPROVED';
 
       // Authoritative backend update enforces Manager/Owner role and vendor ownership
       await fetchApi(`/vendor/catalog/products/${editingProduct.id}`, {
@@ -130,9 +171,32 @@ export default function ProductsPage() {
         body: JSON.stringify({ is_active: editActive })
       });
 
-      const primaryVariant = Array.isArray(editingProduct.variants) && editingProduct.variants.length > 0
+      let primaryVariant = Array.isArray(editingProduct.variants) && editingProduct.variants.length > 0
         ? (editingProduct.variants.find((v: any) => v.is_default) || editingProduct.variants[0])
         : null;
+
+      if (!primaryVariant?.id) {
+        const { data: vRows } = await supabase
+          .from('product_variants')
+          .select('id, selling_price, mrp')
+          .eq('product_id', editingProduct.id)
+          .order('is_default', { ascending: false })
+          .limit(1);
+        if (vRows?.[0]?.id) {
+          primaryVariant = vRows[0];
+        }
+      }
+
+      const existingSelling = Number(primaryVariant?.selling_price ?? editingProduct.selling_price ?? 0);
+      const existingMrp = Number(primaryVariant?.mrp ?? editingProduct.mrp ?? 0);
+      const sellingPrice = isApproved && existingSelling >= numPrice
+        ? existingSelling
+        : Math.round(numPrice * 1.2 * 100) / 100;
+      const targetMrp = Math.max(
+        isApproved && existingMrp >= sellingPrice ? existingMrp : 0,
+        sellingPrice,
+        Math.round(numPrice * 1.35 * 100) / 100,
+      );
 
       if (primaryVariant?.id) {
         await fetchApi(`/vendor/catalog/variants/${primaryVariant.id}`, {
@@ -140,35 +204,29 @@ export default function ProductsPage() {
           body: JSON.stringify({
             vendor_price: numPrice,
             selling_price: sellingPrice,
+            mrp: targetMrp,
             is_active: editActive
           })
         });
-      } else {
-        const { data: vRows } = await supabase
-          .from('product_variants')
-          .select('id')
-          .eq('product_id', editingProduct.id)
-          .order('is_default', { ascending: false })
-          .limit(1);
-        if (vRows?.[0]?.id) {
-          await fetchApi(`/vendor/catalog/variants/${vRows[0].id}`, {
-            method: 'PATCH',
-            body: JSON.stringify({
-              vendor_price: numPrice,
-              selling_price: sellingPrice,
-              is_active: editActive
-            })
-          });
-        }
       }
 
       // 3. Update in local state only after authoritative backend persistence succeeded
       setProducts(prev => prev.map(p => {
         if (p.id === editingProduct.id) {
+          const updatedVariants = Array.isArray(p.variants)
+            ? p.variants.map((v: any, idx: number) =>
+                (primaryVariant?.id ? v.id === primaryVariant.id : idx === 0)
+                  ? { ...v, vendor_price: numPrice, selling_price: sellingPrice, mrp: targetMrp, is_active: editActive }
+                  : v
+              )
+            : p.variants;
           return {
             ...p,
-            price: sellingPrice,
+            price: numPrice,
             vendor_price: numPrice,
+            selling_price: sellingPrice,
+            mrp: targetMrp,
+            variants: updatedVariants,
             is_active: editActive,
             active: editActive,
             status: editActive ? 'Active' : 'Inactive'
@@ -635,10 +693,15 @@ export default function ProductsPage() {
                     </div>
                     
                     {/* Price and Status Tag */}
-                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '6px', marginTop: '10px' }}>
-                      <span style={{ fontWeight: 700, fontSize: '15px', color: 'var(--royal-text-dark)' }}>
-                        ₹{product.price}
-                      </span>
+                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '4px', marginTop: '10px' }}>
+                      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', lineHeight: 1.2 }}>
+                        <span style={{ fontSize: '10px', fontWeight: 600, color: 'var(--royal-text-gray)', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
+                          Your Cost
+                        </span>
+                        <span style={{ fontWeight: 700, fontSize: '15px', color: 'var(--royal-text-dark)' }}>
+                          ₹{product.vendor_price ?? product.price}
+                        </span>
+                      </div>
                       <span style={{ 
                         fontSize: '11px', 
                         fontWeight: 600,
@@ -711,13 +774,15 @@ export default function ProductsPage() {
             <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
               <div>
                 <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#475569', textTransform: 'uppercase', marginBottom: '6px' }}>
-                  Artisan Cost / Price (₹)
+                  Your Cost Price (₹)
                 </label>
                 <input 
                   type="number"
+                  min="1"
+                  step="0.01"
                   value={editPrice}
                   onChange={(e) => setEditPrice(e.target.value)}
-                  placeholder="e.g. 120"
+                  placeholder="e.g. 300"
                   style={{ width: '100%', padding: '10px 14px', borderRadius: '10px', border: '1px solid #cbd5e1', fontSize: '14px' }}
                 />
               </div>
